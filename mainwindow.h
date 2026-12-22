@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2015 - 2020 Teunis van Beelen
+* Copyright (C) 2015 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *
@@ -30,43 +30,6 @@
 #define UI_VIEW_MAINFORM_H
 
 
-#include <QtGlobal>
-#include <QApplication>
-#include <QObject>
-#include <QtGui>
-#include <QWidget>
-#include <QMainWindow>
-#include <QMenuBar>
-#include <QMenu>
-#include <QFont>
-#include <QToolBar>
-#include <QStatusBar>
-#include <QLabel>
-#include <QFileDialog>
-#include <QAction>
-#include <QActionGroup>
-#include <QImage>
-#include <QSplashScreen>
-#include <QTimer>
-#include <QDesktopServices>
-#include <QUrl>
-#include <QLibrary>
-#include <QString>
-#include <QVBoxLayout>
-#include <QList>
-#include <QDockWidget>
-#include <QPalette>
-#include <QGroupBox>
-#include <QMessageBox>
-#include <QPoint>
-#include <QDial>
-#include <QSettings>
-#include <QProcess>
-#include <QProgressDialog>
-#include <QKeySequence>
-#include <QEventLoop>
-#include <QRect>
-#include <QPixmap>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -78,6 +41,7 @@
 #include <unistd.h>
 #include <pthread.h>
 
+#include "qt_headers.h"
 #include "global.h"
 #include "about_dialog.h"
 #include "utils.h"
@@ -95,6 +59,7 @@
 #include "tdial.h"
 #include "wave_dialog.h"
 #include "playback_dialog.h"
+#include "sigrok_decoder.h"
 
 #include "third_party/kiss_fft/kiss_fftr.h"
 
@@ -119,8 +84,16 @@ public:
   void set_cue_cmd(const char *, char *);
   void serial_decoder(struct device_settings *);
   void save_wave_inspector_buffer_to_edf(struct device_settings *);
+  void save_wave_inspector_buffer_to_raw(struct device_settings *);
 
   struct device_settings devparms;
+
+  // Non-standard features for the esp32_sigrok Rigol emulation
+  SigrokDecoder *srd_decoder;
+  QAction *la_display_act,
+          *awg_act;
+  QMenu   *esp32menu;
+  void save_esp32_settings(void);
 
   QLabel       *statusLabel;
 
@@ -233,7 +206,8 @@ private:
           *toggle_fft_act,
           *center_trigger_act,
           *center_position_act,
-          *save_screenshot_act;
+          *save_screenshot_act,
+          *save_app_screenshot_act;
 
   struct tmcdev *device;
 
@@ -269,9 +243,13 @@ private slots:
   void open_connection();
   void close_connection();
   void open_settings_dialog();
+  void toggle_la_display(bool);
+  void open_la_dialog();
+  void open_awg_dialog();
   void save_screen_waveform();
   void get_deep_memory_waveform();
   void save_screenshot();
+  void save_app_screenshot();
 
   void adjDialChanged(int);
   void trigAdjustDialChanged(int);
@@ -318,6 +296,23 @@ private slots:
   void trigger_source_ext();
   void trigger_source_ext5();
   void trigger_source_acl();
+  void trigger_source_la_d0(void);
+  void trigger_source_la_d1(void);
+  void trigger_source_la_d2(void);
+  void trigger_source_la_d3(void);
+  void trigger_source_la_d4(void);
+  void trigger_source_la_d5(void);
+  void trigger_source_la_d6(void);
+  void trigger_source_la_d7(void);
+  void trigger_source_la_d8(void);
+  void trigger_source_la_d9(void);
+  void trigger_source_la_d10(void);
+  void trigger_source_la_d11(void);
+  void trigger_source_la_d12(void);
+  void trigger_source_la_d13(void);
+  void trigger_source_la_d14(void);
+  void trigger_source_la_d15(void);
+  void trigger_source_la(int);
   void trigger_coupling_dc();
   void trigger_coupling_ac();
   void trigger_coupling_lfreject();

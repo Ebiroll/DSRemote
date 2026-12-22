@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2015 - 2020 Teunis van Beelen
+* Copyright (C) 2015 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *
@@ -33,66 +33,116 @@
 
 #include "third_party/kiss_fft/kiss_fftr.h"
 
+/*
+ * Please do NOT remove/change the following macro's.
+ * The scope of this software is GNU/Linux only.
+ * Please do NOT port it to other platforms/tools.
+ * Also, do NOT send me patches that make it possible
+ * to run this software on other operating systems.
+ * I mean it.
+ */
+#ifndef __linux__
+#error "OS must be Linux"
+#endif
+
+#if __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error "system byteorder must be little endian"
+#endif
+
+#if __GNUC__ < 7
+#error "compiler must be GCC version >= 7"
+#endif
+
+#if defined(_FORTIFY_SOURCE)
+#error "configuration error"
+#endif
+
 
 #define PROGRAM_NAME          "DSRemote"
-#define PROGRAM_VERSION       "0.37_2006141810"
+#define PROGRAM_VERSION       "0.46_2507070936"
 
-#define MAX_PATHLEN            1024
+#define MAX_PATHLEN            (1024)
 
-#define MAX_CHNS                  4
+#define MAX_CHNS                  (4)
 
-#define ADJDIAL_TIMER_IVAL_1   4000
-#define ADJDIAL_TIMER_IVAL_2   2000
+#define ADJDIAL_TIMER_IVAL_1   (4000)
+#define ADJDIAL_TIMER_IVAL_2   (2000)
 
-#define SCRN_SHOT_BMP_SZ    1152054
+#define SCRN_SHOT_BMP_SZ    (1152054)
 
 #define WAVFRM_MAX_BUFSZ  (1024 * 1024 * 2)
 
-#define FFT_MAX_BUFSZ          4096
+#define FFT_MAX_BUFSZ          (4096)
 
-#define ADJ_DIAL_FUNC_NONE        0
-#define ADJ_DIAL_FUNC_HOLDOFF     1
-#define ADJ_DIAL_FUNC_ACQ_AVG     2
+#define ADJ_DIAL_FUNC_NONE        (0)
+#define ADJ_DIAL_FUNC_HOLDOFF     (1)
+#define ADJ_DIAL_FUNC_ACQ_AVG     (2)
 
-#define NAV_DIAL_FUNC_NONE        0
-#define NAV_DIAL_FUNC_HOLDOFF     1
+#define NAV_DIAL_FUNC_NONE        (0)
+#define NAV_DIAL_FUNC_HOLDOFF     (1)
 
-#define LABEL_TIMER_IVAL       1500
+#define LABEL_TIMER_IVAL       (1500)
 
-#define LABEL_ACTIVE_NONE         0
-#define LABEL_ACTIVE_CHAN1        1
-#define LABEL_ACTIVE_CHAN2        2
-#define LABEL_ACTIVE_CHAN3        3
-#define LABEL_ACTIVE_CHAN4        4
-#define LABEL_ACTIVE_TRIG         5
-#define LABEL_ACTIVE_FFT          6
+#define LABEL_ACTIVE_NONE         (0)
+#define LABEL_ACTIVE_CHAN1        (1)
+#define LABEL_ACTIVE_CHAN2        (2)
+#define LABEL_ACTIVE_CHAN3        (3)
+#define LABEL_ACTIVE_CHAN4        (4)
+#define LABEL_ACTIVE_TRIG         (5)
+#define LABEL_ACTIVE_FFT          (6)
 
-#define TMC_GDS_DELAY         10000
+#define TMC_GDS_DELAY         (10000)
 
-#define TMC_CMD_CUE_SZ         1024
+#define TMC_CMD_CUE_SZ         (1024)
 
-#define TMC_THRD_RESULT_NONE      0
-#define TMC_THRD_RESULT_SCRN      1
-#define TMC_THRD_RESULT_CMD       2
+#define TMC_THRD_RESULT_NONE      (0)
+#define TMC_THRD_RESULT_SCRN      (1)
+#define TMC_THRD_RESULT_CMD       (2)
 
-#define TMC_THRD_JOB_NONE         0
-#define TMC_THRD_JOB_TRIGEDGELEV  1
-#define TMC_THRD_JOB_TIMDELAY     2
-#define TMC_THRD_JOB_FFTHZDIV     3
+#define TMC_THRD_JOB_NONE         (0)
+#define TMC_THRD_JOB_TRIGEDGELEV  (1)
+#define TMC_THRD_JOB_TIMDELAY     (2)
+#define TMC_THRD_JOB_FFTHZDIV     (3)
 
-#define TMC_DIAL_TIMER_DELAY    300
+#define TMC_DIAL_TIMER_DELAY    (300)
 
-#define DECODE_MODE_TAB_PAR       0
-#define DECODE_MODE_TAB_UART      1
-#define DECODE_MODE_TAB_SPI       2
-#define DECODE_MODE_TAB_I2C       3
+#define DECODE_MODE_TAB_PAR       (0)
+#define DECODE_MODE_TAB_UART      (1)
+#define DECODE_MODE_TAB_SPI       (2)
+#define DECODE_MODE_TAB_I2C       (3)
 
-#define DECODE_MODE_PAR           0
-#define DECODE_MODE_UART          1
-#define DECODE_MODE_SPI           2
-#define DECODE_MODE_I2C           3
+#define DECODE_MODE_PAR           (0)
+#define DECODE_MODE_UART          (1)
+#define DECODE_MODE_SPI           (2)
+#define DECODE_MODE_I2C           (3)
 
-#define DECODE_MAX_CHARS        512
+#define DECODE_MAX_CHARS        (512)
+
+#define TRIG_SRC_CHAN1            (0)
+#define TRIG_SRC_CHAN2            (1)
+#define TRIG_SRC_CHAN3            (2)
+#define TRIG_SRC_CHAN4            (3)
+#define TRIG_SRC_EXT              (4)
+#define TRIG_SRC_EXT5             (5)
+#define TRIG_SRC_ACL              (6)
+#define TRIG_SRC_LA_D0            (7)
+#define TRIG_SRC_LA_D1            (8)
+#define TRIG_SRC_LA_D2            (9)
+#define TRIG_SRC_LA_D3           (10)
+#define TRIG_SRC_LA_D4           (11)
+#define TRIG_SRC_LA_D5           (12)
+#define TRIG_SRC_LA_D6           (13)
+#define TRIG_SRC_LA_D7           (14)
+#define TRIG_SRC_LA_D8           (15)
+#define TRIG_SRC_LA_D9           (16)
+#define TRIG_SRC_LA_D10          (17)
+#define TRIG_SRC_LA_D11          (18)
+#define TRIG_SRC_LA_D12          (19)
+#define TRIG_SRC_LA_D13          (20)
+#define TRIG_SRC_LA_D14          (21)
+#define TRIG_SRC_LA_D15          (22)
+
+#define MAX_TRIG_SRCS            (23)
 
 
 
@@ -130,6 +180,17 @@ struct device_settings
 
   int channel_cnt;              // Device has 2 or 4 channels
   int bandwidth;                // Bandwidth in MHz
+  int la_channel_cnt;           // Device has 0 or 16 logic analyzer channels
+
+  int awg_channel_cnt;          // Device has 0 or 2 signal generator outputs (:SOURce<n>)
+
+  int la_display;               // show the logic analyzer channels (non-standard ":WAV:SOUR DIG")
+
+  int la_display_mask;          // bit n set: show Dn
+
+  unsigned short *labuf;        // logic analyzer samples, D0 in bit 0
+
+  int labufsz;                  // number of samples in labuf
 
   int chanbwlimit[MAX_CHNS];    // 20, 250 or 0MHz (off)
   int chancoupling[MAX_CHNS];   // 0=GND, 1=DC, 2=AC
@@ -160,12 +221,12 @@ struct device_settings
   int timebasexy2display;       // XY mode for channel 3 & 4,  1=on, 0=off
 
   int triggercoupling;          // 0=AC, 1=DC, 2=LFReject, 3=HFReject
-  double triggeredgelevel[7];   // Trigger level
+  double triggeredgelevel[MAX_TRIG_SRCS]; // Trigger level
   int triggeredgeslope;         // 0=POS, 1=NEG, 2= RFAL
-  int triggeredgesource;        // 0=chan1, 1=chan2, 2=chan3, 3=chan4, 4=ext, 5=ext5, 6=acl
+  int triggeredgesource;        // 0=chan1, 1=chan2, 2=chan3, 3=chan4, 4=ext, 5=ext5, 6=acl, 7=D0, 8=D1, ... ,21=D14, 22=D15
   double triggerholdoff;        // min. is 16nSec or 100nSec depends on series
-  int triggermode;              // 0=edge, 1=pulse, 2=slope, 3=video, 4=pattern, 5=rs232,
-                                // 6=i2c, 7=spi, 8=can, 9=usb
+  int triggermode;              // 0=edge, 1=pulse, 2=slope, 3=video, 4=pattern, 5=rs232, 6=i2c, 7=spi, 8=can, 9=usb,
+                                // 10=wind, 11=runt, 12=duration, 13=delay, 14=timeout, 15=nedg, 16=shold
   int triggerstatus;            // 0=td, 1=wait, 2=run, 3=auto, 4=fin, 5=stop
   int triggersweep;             // 0=auto, 1=normal, 2=single
 

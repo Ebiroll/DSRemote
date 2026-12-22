@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2016 - 2020 Teunis van Beelen
+* Copyright (C) 2016 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *
@@ -33,13 +33,7 @@
 
 
 
-#include <QApplication>
-#include <QObject>
-#include <QDialog>
-#include <QGridLayout>
-#include <QSlider>
-#include <QMenuBar>
-#include <QMenu>
+#include "qt_headers.h"
 
 #include "mainwindow.h"
 #include "global.h"
@@ -102,6 +96,7 @@ void center_position();
 void center_trigger();
 
 void save_wi_buffer_to_edf();
+void save_wi_buffer_to_raw();
 
 };
 

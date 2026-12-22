@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2015 - 2020 Teunis van Beelen
+* Copyright (C) 2015 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *
@@ -30,12 +30,49 @@
 
 
 
+void UI_Mainwindow::save_app_screenshot()
+{
+  char opath[MAX_PATHLEN]="";
+
+  if(device == NULL)
+  {
+    return;
+  }
+
+  scrn_timer->stop();
+
+  scrn_thread->wait();
+
+  if(recent_savedir[0]!=0)
+  {
+    strlcpy(opath, recent_savedir, MAX_PATHLEN);
+    strlcat(opath, "/", MAX_PATHLEN);
+  }
+  strlcat(opath, "screenshot.png", MAX_PATHLEN);
+
+  strlcpy(opath, QFileDialog::getSaveFileName(this, "Save file", opath, "PNG files (*.png *.PNG)").toLocal8Bit().data(), MAX_PATHLEN);
+
+  if(!strcmp(opath, ""))
+  {
+    scrn_timer->start(devparms.screentimerival);
+
+    return;
+  }
+
+  get_directory_from_path(recent_savedir, opath, MAX_PATHLEN);
+
+  waveForm->print_to_image(opath);
+
+  scrn_timer->start(devparms.screentimerival);
+}
+
+
 void UI_Mainwindow::save_screenshot()
 {
   int n;
 
-  char str[512],
-       opath[MAX_PATHLEN];
+  char str[512]="",
+       opath[MAX_PATHLEN]="";
 
   QPainter painter;
 
@@ -98,7 +135,7 @@ void UI_Mainwindow::save_screenshot()
   if(devparms.modelserie == 1)
   {
     painter.begin(&screenXpm);
-#if QT_VERSION >= 0x050000
+#if (QT_VERSION >= 0x050000) && (QT_VERSION < 0x060000)
     painter.setRenderHint(QPainter::Qt4CompatiblePainting, true);
 #endif
 
@@ -113,7 +150,7 @@ void UI_Mainwindow::save_screenshot()
   else if(devparms.modelserie == 6)
     {
       painter.begin(&screenXpm);
-#if QT_VERSION >= 0x050000
+#if (QT_VERSION >= 0x050000) && (QT_VERSION < 0x060000)
       painter.setRenderHint(QPainter::Qt4CompatiblePainting, true);
 #endif
 
@@ -300,7 +337,7 @@ void UI_Mainwindow::get_deep_memory_waveform(void)
 
     if(devparms.yinc[chn] < 1e-6)
     {
-      snprintf(str, 512, "Error, parameter \"YINC\" out of range: %e  line %i file %s", devparms.yinc[chn], __LINE__, __FILE__);
+      snprintf(str, 512, "Error, parameter \"YINC\" out of range for channel %i: %e  line %i file %s", chn, devparms.yinc[chn], __LINE__, __FILE__);
       goto OUT_ERROR;
     }
 
@@ -316,7 +353,7 @@ void UI_Mainwindow::get_deep_memory_waveform(void)
 
     if((yref[chn] < 1) || (yref[chn] > 255))
     {
-      snprintf(str, 512, "Error, parameter \"YREF\" out of range: %i  line %i file %s", yref[chn], __LINE__, __FILE__);
+      snprintf(str, 512, "Error, parameter \"YREF\" out of range for channel %i: %i  line %i file %s", chn, yref[chn], __LINE__, __FILE__);
       goto OUT_ERROR;
     }
 
@@ -330,11 +367,15 @@ void UI_Mainwindow::get_deep_memory_waveform(void)
 
     devparms.yor[chn] = atoi(device->buf);
 
-    if((devparms.yor[chn] < -255) || (devparms.yor[chn] > 255))
+    if((devparms.yor[chn] < -32000) || (devparms.yor[chn] > 32000))
     {
-      snprintf(str, 512, "Error, parameter \"YOR\" out of range: %i  line %i file %s", devparms.yor[chn], __LINE__, __FILE__);
+      snprintf(str, 512, "Error, parameter \"YOR\" out of range for channel %i: %i  line %i file %s", chn, devparms.yor[chn], __LINE__, __FILE__);
       goto OUT_ERROR;
     }
+
+//     printf("yinc[%i] : %f\n", chn, devparms.yinc[chn]);
+//     printf("yref[%i] : %i\n", chn, yref[chn]);
+//     printf("yor[%i]  : %i\n", chn, devparms.yor[chn]);
 
     empty_buf = 0;
 
@@ -415,7 +456,7 @@ void UI_Mainwindow::get_deep_memory_waveform(void)
           break;
         }
 
-        wavbuf[chn][bytes_rcvd + k] = ((int)(((unsigned char *)device->buf)[k]) - yref[chn] - devparms.yor[chn]) << 5;
+        wavbuf[chn][bytes_rcvd + k] = ((int)(((unsigned char *)device->buf)[k])) - yref[chn] - devparms.yor[chn];
       }
 
       bytes_rcvd += n;
@@ -677,14 +718,14 @@ void UI_Mainwindow::save_wave_inspector_buffer_to_edf(struct device_settings *d_
     edf_set_digital_minimum(hdl, j, -32768);
     if(d_parms->chanscale[chn] > 2)
     {
-      edf_set_physical_maximum(hdl, j, d_parms->yinc[chn] * 32767.0 / 32.0);
-      edf_set_physical_minimum(hdl, j, d_parms->yinc[chn] * -32768.0 / 32.0);
+      edf_set_physical_maximum(hdl, j, d_parms->yinc[chn] * 32767.0);
+      edf_set_physical_minimum(hdl, j, d_parms->yinc[chn] * -32768.0);
       edf_set_physical_dimension(hdl, j, "V");
     }
     else
     {
-      edf_set_physical_maximum(hdl, j, 1000.0 * d_parms->yinc[chn] * 32767.0 / 32.0);
-      edf_set_physical_minimum(hdl, j, 1000.0 * d_parms->yinc[chn] * -32768.0 / 32.0);
+      edf_set_physical_maximum(hdl, j, 1000.0 * d_parms->yinc[chn] * 32767.0);
+      edf_set_physical_minimum(hdl, j, 1000.0 * d_parms->yinc[chn] * -32768.0);
       edf_set_physical_dimension(hdl, j, "mV");
     }
     snprintf(str, 512, "CHAN%i", chn + 1);
@@ -759,13 +800,132 @@ OUT_ERROR:
 }
 
 
+void UI_Mainwindow::save_wave_inspector_buffer_to_raw(struct device_settings *d_parms)
+{
+  int i,
+      chns=0,
+      ret_stat;
+
+  char str_512[512]={""},
+       opath[MAX_PATHLEN]={""};
+
+  FILE *f_out=NULL;
+
+  QMessageBox wi_msg_box;
+
+  save_data_thread sav_data_thrd(2);
+
+  for(i=0; i<MAX_CHNS; i++)
+  {
+    if(!d_parms->chandisplay[i])
+    {
+      continue;
+    }
+
+    chns++;
+  }
+
+  if(!chns)
+  {
+    strlcpy(str_512, "No active channels.", 512);
+    goto OUT_ERROR;
+  }
+
+  opath[0] = 0;
+  if(recent_savedir[0]!=0)
+  {
+    strlcpy(opath, recent_savedir, MAX_PATHLEN);
+    strlcat(opath, "/", MAX_PATHLEN);
+  }
+  strlcat(opath, "waveform.raw", MAX_PATHLEN);
+
+  strlcpy(opath, QFileDialog::getSaveFileName(this, "Save file", opath, "RAW files (*.raw *.RAW)").toLocal8Bit().data(), MAX_PATHLEN);
+
+  if(!strcmp(opath, ""))
+  {
+    goto OUT_NORMAL;
+  }
+
+  get_directory_from_path(recent_savedir, opath, MAX_PATHLEN);
+
+  f_out = fopen(opath, "wb");
+  if(f_out == NULL)
+  {
+    strlcpy(str_512, "Can not create RAW file.", 512);
+    goto OUT_ERROR;
+  }
+
+  statusLabel->setText("Saving RAW file...");
+
+  sav_data_thrd.init_save_memory_raw_file(d_parms, f_out, d_parms->wavebuf);
+
+  wi_msg_box.setIcon(QMessageBox::NoIcon);
+  wi_msg_box.setText("Saving RAW file ...");
+  wi_msg_box.setStandardButtons(QMessageBox::Abort);
+
+  connect(&sav_data_thrd, SIGNAL(finished()), &wi_msg_box, SLOT(accept()));
+
+  sav_data_thrd.start();
+
+  ret_stat = wi_msg_box.exec();
+
+  if(ret_stat != QDialog::Accepted)
+  {
+    strlcpy(str_512, "Saving RAW file aborted.", 512);
+    goto OUT_ERROR;
+  }
+
+  if(sav_data_thrd.get_error_num())
+  {
+    sav_data_thrd.get_error_str(str_512, 512);
+    goto OUT_ERROR;
+  }
+
+OUT_NORMAL:
+
+  disconnect(&sav_data_thrd, 0, 0, 0);
+
+  if(f_out != NULL)
+  {
+    fclose(f_out);
+  }
+
+  if(!strcmp(opath, ""))
+  {
+    statusLabel->setText("Save file canceled.");
+  }
+  else
+  {
+    statusLabel->setText("Saved memory buffer to RAW binary file.");
+  }
+
+  return;
+
+OUT_ERROR:
+
+  disconnect(&sav_data_thrd, 0, 0, 0);
+
+  statusLabel->setText("Saving file aborted.");
+
+  if(f_out != NULL)
+  {
+    fclose(f_out);
+  }
+
+  wi_msg_box.setIcon(QMessageBox::Critical);
+  wi_msg_box.setText(str_512);
+  wi_msg_box.setStandardButtons(QMessageBox::Ok);
+  wi_msg_box.exec();
+}
+
+
 //     tmc_write(":WAV:PRE?");
 //
 //     n = tmc_read();
 //
 //     if(n < 0)
 //     {
-//       strlcpy(str, "Can not read from device.");
+//       strlcpy(str_512, "Can not read from device.");
 //       goto OUT_ERROR;
 //     }
 
@@ -773,7 +933,7 @@ OUT_ERROR:
 
 //     if(parse_preamble(device->buf, device->sz, &wfp, i))
 //     {
-//       strlcpy(str, "Preamble parsing error.");
+//       strlcpy(str_512, "Preamble parsing error.");
 //       goto OUT_ERROR;
 //     }
 
@@ -906,7 +1066,7 @@ void UI_Mainwindow::save_screen_waveform()
 
     if(devparms.yinc[chn] < 1e-6)
     {
-      snprintf(str, 512, "Error, parameter \"YINC\" out of range: %e  line %i file %s", devparms.yinc[chn], __LINE__, __FILE__);
+      snprintf(str, 512, "Error, parameter \"YINC\" out of range for channel %i: %e  line %i file %s", chn, devparms.yinc[chn], __LINE__, __FILE__);
       goto OUT_ERROR;
     }
 
@@ -922,7 +1082,7 @@ void UI_Mainwindow::save_screen_waveform()
 
     if((yref[chn] < 1) || (yref[chn] > 255))
     {
-      snprintf(str, 512, "Error, parameter \"YREF\" out of range: %i  line %i file %s", yref[chn], __LINE__, __FILE__);
+      snprintf(str, 512, "Error, parameter \"YREF\" out of range for channel %i: %i  line %i file %s", chn, yref[chn], __LINE__, __FILE__);
       goto OUT_ERROR;
     }
 
@@ -938,7 +1098,7 @@ void UI_Mainwindow::save_screen_waveform()
 
     if((devparms.yor[chn] < -255) || (devparms.yor[chn] > 255))
     {
-      snprintf(str, 512, "Error, parameter \"YOR\" out of range: %i  line %i file %s", devparms.yor[chn], __LINE__, __FILE__);
+      snprintf(str, 512, "Error, parameter \"YOR\" out of range for channel %i: %i  line %i file %s", chn, devparms.yor[chn], __LINE__, __FILE__);
       goto OUT_ERROR;
     }
 

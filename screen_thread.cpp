@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2015 - 2020 Teunis van Beelen
+* Copyright (C) 2015 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *
@@ -56,6 +56,10 @@ screen_thread::screen_thread()
     params.wavebuf[i] = (short *)malloc(WAVFRM_MAX_BUFSZ);
   }
 
+  params.labuf = (unsigned short *)malloc(WAVFRM_MAX_BUFSZ);
+  params.labufsz = 0;
+  params.la_display = 0;
+
   params.cmd_cue_idx_in = 0;
   params.cmd_cue_idx_out = 0;
   params.connected = 0;
@@ -70,6 +74,8 @@ screen_thread::~screen_thread()
   {
     free(params.wavebuf[i]);
   }
+
+  free(params.labuf);
 }
 
 
@@ -86,6 +92,7 @@ void screen_thread::set_params(struct device_settings *dev_parms)
   params.chanscale[1] = deviceparms->chanscale[1];
   params.chanscale[2] = deviceparms->chanscale[2];
   params.chanscale[3] = deviceparms->chanscale[3];
+  params.la_display = deviceparms->la_display;
   params.countersrc = deviceparms->countersrc;
   params.cmd_cue_idx_in = deviceparms->cmd_cue_idx_in;
   params.math_fft_src = deviceparms->math_fft_src;
@@ -118,6 +125,11 @@ void screen_thread::get_params(struct device_settings *dev_parms)
   dev_parms->acquirememdepth = params.memdepth;
   dev_parms->counterfreq = params.counterfreq;
   dev_parms->wavebufsz = params.wavebufsz;
+  dev_parms->labufsz = params.la_display ? params.labufsz : 0;
+  if(dev_parms->labufsz > 0)
+  {
+    memcpy(dev_parms->labuf, params.labuf, params.labufsz * sizeof(unsigned short));
+  }
   for(i=0; i<MAX_CHNS; i++)
   {
     if(params.chandisplay[i])
@@ -667,6 +679,8 @@ void screen_thread::run()
     chns++;
   }
 
+  if(params.la_display)  chns++;
+
   if(!chns)
   {
     h_busy = 0;
@@ -779,7 +793,7 @@ void screen_thread::run()
 
       if(n < 0)
       {
-        printf("Can not read from device.\n");
+        printf("Can not read from device. (n is %i)\n", n);
         line = __LINE__;
         goto OUT_ERROR;
       }
@@ -855,6 +869,43 @@ void screen_thread::run()
           }
         }
       }
+    }
+
+    if(params.la_display)  // non-standard: all 16 logic channels as 16-bit words
+    {
+      int n_analog = n;
+
+      if(tmc_write(":WAV:SOUR DIG") != 13)
+      {
+        line = __LINE__;
+        goto OUT_ERROR;
+      }
+
+      if(tmc_write(":WAV:DATA?") != 10)
+      {
+        line = __LINE__;
+        goto OUT_ERROR;
+      }
+
+      n = tmc_read();
+
+      if(n < 0)
+      {
+        line = __LINE__;
+        goto OUT_ERROR;
+      }
+
+      if(n > WAVFRM_MAX_BUFSZ)  n = WAVFRM_MAX_BUFSZ;
+
+      for(j=0; j<(n / 2); j++)
+      {
+        params.labuf[j] = ((unsigned char *)device->buf)[j * 2] |
+                          (((unsigned char *)device->buf)[j * 2 + 1] << 8);
+      }
+
+      params.labufsz = n / 2;
+
+      n = n_analog;
     }
 
     params.wavebufsz = n;

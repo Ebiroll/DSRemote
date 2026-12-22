@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2017 - 2020 Teunis van Beelen
+* Copyright (C) 2017 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *

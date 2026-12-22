@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2010 - 2020 Teunis van Beelen
+* Copyright (C) 2010 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *
@@ -35,6 +35,8 @@
 
 SignalCurve::SignalCurve(QWidget *w_parent) : QWidget(w_parent)
 {
+  srd = NULL;
+
   int i;
 
   mainwindow = (UI_Mainwindow *)w_parent;
@@ -139,21 +141,52 @@ void SignalCurve::setUpdatesEnabled(bool enabled)
 
 void SignalCurve::paintEvent(QPaintEvent *)
 {
-  if(updates_enabled == true)
-  {
-    QPainter paint(this);
-#if QT_VERSION >= 0x050000
-    paint.setRenderHint(QPainter::Qt4CompatiblePainting, true);
+  if(updates_enabled == false)  return;
+
+  QPainter paint(this);
+#if (QT_VERSION >= 0x050000) && (QT_VERSION < 0x060000)
+  paint.setRenderHint(QPainter::Qt4CompatiblePainting, true);
 #endif
 
-    smallfont.setPixelSize(devparms->font_size);
+  smallfont.setPixelSize(devparms->font_size);
 
-    paint.setFont(smallfont);
+  paint.setFont(smallfont);
 
-    drawWidget(&paint, width(), height());
+  drawWidget(&paint, width(), height());
 
-    old_w = width();
-  }
+  old_w = width();
+}
+
+
+int SignalCurve::print_to_image(const char *path)
+{
+  int w_p, h_p;
+
+  if(updates_enabled == false)  return -1;
+
+  if(path == NULL)  return -2;
+
+  if(strlen(path) < 1)  return -3;
+
+  w_p = width();
+  h_p = height();
+
+  QPixmap pixmap(w_p, h_p);
+
+  QPainter paint(&pixmap);
+#if (QT_VERSION >= 0x050000) && (QT_VERSION < 0x060000)
+  paint.setRenderHint(QPainter::Qt4CompatiblePainting, true);
+#endif
+
+  smallfont.setPixelSize(devparms->font_size);
+
+  paint.setFont(smallfont);
+
+  drawWidget(&paint, w_p, h_p);
+
+  pixmap.save(path, "PNG", 90);
+
+  return 0;
 }
 
 
@@ -175,6 +208,8 @@ void SignalCurve::drawWidget(QPainter *painter, int curve_w, int curve_h)
     return;
   }
 
+  paint_mutex.lock();
+
   curve_w_backup = curve_w;
 
   curve_h_backup = curve_h;
@@ -185,6 +220,7 @@ void SignalCurve::drawWidget(QPainter *painter, int curve_w, int curve_h)
 
   if((curve_w < ((bordersize * 2) + 5)) || (curve_h < ((bordersize * 2) + 5)))
   {
+    paint_mutex.unlock();
     return;
   }
 
@@ -476,6 +512,10 @@ void SignalCurve::drawWidget(QPainter *painter, int curve_w, int curve_h)
 
   if(devparms->math_decode_display)  draw_decoder(painter, curve_w, curve_h);
 
+/////////////////////////////////// draw the logic analyzer channels ///////////////////////////////
+
+  if(devparms->la_display && (devparms->labufsz > 1))  draw_la(painter, curve_w, curve_h);
+
 /////////////////////////////////// draw the trigger arrows ///////////////////////////////////////////
 
   if(trig_level_arrow_moving)
@@ -488,7 +528,7 @@ void SignalCurve::drawWidget(QPainter *painter, int curve_w, int curve_h)
   }
   else
   {
-    if(devparms->triggeredgesource < 4)
+    if(devparms->triggeredgesource <= TRIG_SRC_CHAN4)
     {
       trig_level_arrow_pos = (curve_h / 2) - ((devparms->triggeredgelevel[devparms->triggeredgesource] + devparms->chanoffset[devparms->triggeredgesource]) / ((devparms->chanscale[devparms->triggeredgesource] * devparms->vertdivisions) / curve_h));
 
@@ -652,6 +692,8 @@ void SignalCurve::drawWidget(QPainter *painter, int curve_w, int curve_h)
 //
 //     cpu_time_used = 0;
 //   }
+
+  paint_mutex.unlock();
 }
 
 
@@ -905,6 +947,133 @@ void SignalCurve::drawCurve(struct device_settings *devp, struct tmcdev *dev)
 }
 
 
+void SignalCurve::setSigrokDecoder(SigrokDecoder *d)
+{
+  srd = d;
+}
+
+
+/* Logic analyzer lanes (non-standard, esp32_sigrok) in the lower part of the
+ * screen, with the sigrok decoder's annotations above them. Samples are
+ * placed on the same time axis as the analog channels: 100 per division. */
+void SignalCurve::draw_la(QPainter *painter, int curve_w, int curve_h)
+{
+  static const QColor lane_col[2] = { QColor(60, 220, 90), QColor(0, 200, 255) };
+  static const QColor ann_col[4] = { QColor(110, 70, 200), QColor(200, 110, 30), QColor(40, 140, 140), QColor(160, 50, 90) };
+
+  int lanes[16], nlanes = 0;
+  for(int i=0; i<16; i++)
+  {
+    if(devparms->la_display_mask & (1 << i))  lanes[nlanes++] = i;
+  }
+
+  QVector<sigrok_annotation> anns;
+  QStringList rownames;
+  int rowmap[16], nrows = 0;
+  for(int i=0; i<16; i++)  rowmap[i] = -1;
+  if(srd && srd->enabled())
+  {
+    anns = srd->annotations();
+    rownames = srd->row_names();
+    for(int i=0; i<anns.size(); i++)
+    {
+      int r = anns[i].row;
+      if((r >= 0) && (r < 16) && (rowmap[r] < 0) && (nrows < 3))  rowmap[r] = nrows++;
+    }
+  }
+
+  if(!nlanes && !nrows)  return;
+
+  int pitch = 20, ann_h = 18;
+  int need = nlanes * pitch + nrows * (ann_h + 2);
+  if(need > curve_h * 0.55)
+  {
+    double f = (curve_h * 0.55) / need;
+    pitch = pitch * f;
+    ann_h = ann_h * f;
+    if(pitch < 6)  pitch = 6;
+    if(ann_h < 10)  ann_h = 10;
+    need = nlanes * pitch + nrows * (ann_h + 2);
+  }
+  int top = curve_h - need - 4;
+
+  double h_step = (double)curve_w / (devparms->hordivisions * 100);
+  double x0 = (curve_w / 2.0) - (((devparms->timebaseoffset - devparms->xorigin[0]) / devparms->timebasescale) *
+              ((double)curve_w / (double)(devparms->hordivisions)));
+
+  painter->setClipping(true);
+  painter->setClipRegion(QRegion(0, 0, curve_w, curve_h), Qt::ReplaceClip);
+
+  QFont font = painter->font();
+  QFont small = font;
+  small.setPixelSize((ann_h * 3) / 4 > 8 ? (ann_h * 3) / 4 : 8);
+  painter->setFont(small);
+  QFontMetrics fm(small);
+
+  // decoder annotations
+  int y = top;
+  for(int r=0; r<16; r++)
+  {
+    if(rowmap[r] < 0)  continue;
+    int ry = top + rowmap[r] * (ann_h + 2);
+    for(int i=0; i<anns.size(); i++)
+    {
+      if(anns[i].row != r)  continue;
+      double xs = x0 + anns[i].start * h_step, xe = x0 + anns[i].end * h_step;
+      if((xe < 0) || (xs > curve_w))  continue;
+      if(xe - xs < 3)  xe = xs + 3;
+      QRectF box(xs, ry, xe - xs, ann_h);
+      painter->setPen(QPen(ann_col[r % 4].lighter(150), 1));
+      painter->setBrush(ann_col[r % 4]);
+      painter->drawRoundedRect(box, 3, 3);
+      QString t = anns[i].text;
+      if(fm.horizontalAdvance(t) > box.width() - 4)  t = anns[i].shorttext;
+      t = fm.elidedText(t, Qt::ElideRight, box.width() - 4);
+      painter->setPen(Qt::white);
+      painter->drawText(box, Qt::AlignCenter, t);
+    }
+    painter->setBrush(Qt::NoBrush);
+    if(r < rownames.size())
+    {
+      painter->setPen(QColor(180, 180, 180));
+      painter->drawText(curve_w - fm.horizontalAdvance(rownames[r]) - 4, ry + ann_h - 3, rownames[r]);
+    }
+  }
+  y = top + nrows * (ann_h + 2);
+
+  // logic lanes
+  int hi_off = 2, lo_off = pitch - 3;
+  for(int l=0; l<nlanes; l++)
+  {
+    int bit = lanes[l];
+    int ly = y + l * pitch;
+    unsigned short m = 1 << bit;
+    painter->setPen(QPen(lane_col[l & 1], 1));
+
+    int prev = devparms->labuf[0] & m;
+    int seg_start = 0;
+    for(int i=1; i<=devparms->labufsz; i++)
+    {
+      int cur = (i < devparms->labufsz) ? (devparms->labuf[i] & m) : -1;
+      if(cur != prev)
+      {
+        double xa = x0 + seg_start * h_step, xb = x0 + i * h_step;
+        int yy = ly + (prev ? hi_off : lo_off);
+        painter->drawLine(QPointF(xa, yy), QPointF(xb, yy));
+        if(cur >= 0)  painter->drawLine(QPointF(xb, ly + hi_off), QPointF(xb, ly + lo_off));
+        seg_start = i;
+        prev = cur;
+      }
+    }
+    painter->setPen(lane_col[l & 1]);
+    painter->drawText(3, ly + lo_off, QString("D%1").arg(bit));
+  }
+
+  painter->setFont(font);
+  painter->setClipping(false);
+}
+
+
 void SignalCurve::setDeviceParameters(struct device_settings *devp)
 {
   devparms = devp;
@@ -1148,36 +1317,35 @@ void SignalCurve::drawTopLabels(QPainter *painter)
 
   painter->drawText(670, 20, "T");
 
-  convert_to_metric_suffix(str, devparms->triggeredgelevel[devparms->triggeredgesource], 2, 512);
-
-  strlcat(str, devparms->chanunitstr[devparms->chanunit[devparms->triggeredgesource]], 512);
-
-  if(devparms->triggeredgesource < 4)
+  if(devparms->triggeredgesource <= TRIG_SRC_CHAN4)
   {
+    convert_to_metric_suffix(str, devparms->triggeredgelevel[devparms->triggeredgesource], 2, 512);
+
+    strlcat(str, devparms->chanunitstr[devparms->chanunit[devparms->triggeredgesource]], 512);
+
     painter->setPen(SignalColor[devparms->triggeredgesource]);
+
+    painter->drawText(735, 5, 85, 20, Qt::AlignCenter, str);
   }
   else
   {
     switch(devparms->triggeredgesource)
     {
-      case 4:
-      case 5: painter->setPen(Qt::green);
-              break;
-      case 6: painter->setPen(QColor(255, 64, 0));
-              break;
+      case TRIG_SRC_EXT:
+      case TRIG_SRC_EXT5: painter->setPen(Qt::green);
+                          break;
+      case TRIG_SRC_ACL:  painter->setPen(QColor(255, 64, 0));
+                          break;
+      default:            painter->setPen(Qt::white);
+                          break;
     }
-  }
-
-  if(devparms->triggeredgesource != 6)
-  {
-    painter->drawText(735, 5, 85, 20, Qt::AlignCenter, str);
   }
 
   path = QPainterPath();
 
   path.addRoundedRect(725, 7, 15, 15, 3, 3);
 
-  if(devparms->triggeredgesource < 4)
+  if(devparms->triggeredgesource <= TRIG_SRC_CHAN4)
   {
     painter->fillPath(path, SignalColor[devparms->triggeredgesource]);
 
@@ -1187,13 +1355,16 @@ void SignalCurve::drawTopLabels(QPainter *painter)
   {
     switch(devparms->triggeredgesource)
     {
-      case 4:
-      case 5: painter->fillPath(path, Qt::green);
-              strlcpy(str, "E", 512);
-              break;
-      case 6: painter->fillPath(path, QColor(255, 64, 0));
-              strlcpy(str, "AC", 512);
-              break;
+      case TRIG_SRC_EXT:
+      case TRIG_SRC_EXT5: painter->fillPath(path, Qt::green);
+                          strlcpy(str, "E", 512);
+                          break;
+      case TRIG_SRC_ACL:  painter->fillPath(path, QColor(255, 64, 0));
+                          strlcpy(str, "AC", 512);
+                          break;
+      default:            painter->fillPath(path, Qt::white);
+                          snprintf(str, 512, "D%i", devparms->triggeredgesource - TRIG_SRC_LA_D0);
+                          break;
     }
   }
 
@@ -1638,10 +1809,13 @@ void SignalCurve::mousePressEvent(QMouseEvent *press_event)
 
   w = width() - (2 * bordersize);
   h = height() - (2 * bordersize);
-
+#if QT_VERSION < 0x060000
   m_x = press_event->x() - bordersize;
   m_y = press_event->y() - bordersize;
-
+#else
+  m_x = press_event->position().x() - bordersize;
+  m_y = press_event->position().y() - bordersize;
+#endif
   if(devparms == NULL)
   {
     return;
@@ -1719,12 +1893,15 @@ void SignalCurve::mousePressEvent(QMouseEvent *press_event)
             ((trig_level_arrow_pos < 0) && (m_x >= w) && (m_x < (w + 18)) && (m_y >= 0) && (m_y < 22)) ||
             ((trig_level_arrow_pos > h) && (m_x >= w) && (m_x < (w + 18)) && (m_y <= h) && (m_y > (h - 22))))
       {
-        trig_level_arrow_moving = 1;
-        use_move_events = 1;
-        trig_line_visible = 1;
-        setMouseTracking(true);
-        mouse_old_x = m_x;
-        mouse_old_y = m_y;
+        if(devparms->triggeredgesource <= TRIG_SRC_CHAN4)
+        {
+          trig_level_arrow_moving = 1;
+          use_move_events = 1;
+          trig_line_visible = 1;
+          setMouseTracking(true);
+          mouse_old_x = m_x;
+          mouse_old_y = m_y;
+        }
       }
       else
       {
@@ -1770,10 +1947,13 @@ void SignalCurve::mouseReleaseEvent(QMouseEvent *release_event)
 
   w = width() - (2 * bordersize);
   h = height() - (2 * bordersize);
-
+#if QT_VERSION < 0x060000
   mouse_x = release_event->x() - bordersize;
   mouse_y = release_event->y() - bordersize;
-
+#else
+  mouse_x = release_event->position().x() - bordersize;
+  mouse_y = release_event->position().y() - bordersize;
+#endif
   if(devparms == NULL)
   {
     return;
@@ -1910,7 +2090,7 @@ void SignalCurve::mouseReleaseEvent(QMouseEvent *release_event)
   }
   else if(trig_level_arrow_moving)
     {
-      if(devparms->triggeredgesource > 3)
+      if(devparms->triggeredgesource > TRIG_SRC_CHAN4)
       {
         return;
       }
@@ -2034,10 +2214,13 @@ void SignalCurve::mouseMoveEvent(QMouseEvent *move_event)
   {
     return;
   }
-
+#if QT_VERSION < 0x060000
   mouse_x = move_event->x() - bordersize;
   mouse_y = move_event->y() - bordersize;
-
+#else
+  mouse_x = move_event->position().x() - bordersize;
+  mouse_y = move_event->position().y() - bordersize;
+#endif
   if(devparms == NULL)
   {
     return;

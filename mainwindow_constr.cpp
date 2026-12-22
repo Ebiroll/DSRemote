@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2015 - 2020 Teunis van Beelen
+* Copyright (C) 2015 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *
@@ -90,10 +90,10 @@ UI_Mainwindow::UI_Mainwindow()
     devparms.chanscale[i] = 1;
   }
 
-  strlcpy(devparms.chanunitstr[0], "V", 1024);
-  strlcpy(devparms.chanunitstr[1], "W", 1024);
-  strlcpy(devparms.chanunitstr[2], "A", 1024);
-  strlcpy(devparms.chanunitstr[3], "U", 1024);
+  strlcpy(devparms.chanunitstr[0], "V", 2);
+  strlcpy(devparms.chanunitstr[1], "W", 2);
+  strlcpy(devparms.chanunitstr[2], "A", 2);
+  strlcpy(devparms.chanunitstr[3], "U", 2);
 
   devparms.fftbuf_in = (double *)malloc(FFT_MAX_BUFSZ * sizeof(double));
 
@@ -177,6 +177,26 @@ UI_Mainwindow::UI_Mainwindow()
 
   strlcpy(devparms.modelname, "-----", 128);
 
+  devparms.awg_channel_cnt = 0;
+  devparms.la_display = 0;
+  devparms.la_display_mask = settings.value("esp32/la_mask", 0xC0FF).toInt();
+  devparms.labuf = (unsigned short *)calloc(1, WAVFRM_MAX_BUFSZ);
+  devparms.labufsz = 0;
+
+  srd_decoder = new SigrokDecoder;
+  if(srd_decoder->available() && settings.contains("esp32/decoder"))
+  {
+    QMap<QString, int> chans;
+    QMap<QString, QString> opts;
+    settings.beginGroup("esp32_decoder_channels");
+    for(const QString &k : settings.childKeys())  chans.insert(k, settings.value(k).toInt());
+    settings.endGroup();
+    settings.beginGroup("esp32_decoder_options");
+    for(const QString &k : settings.childKeys())  opts.insert(k, settings.value(k).toString());
+    settings.endGroup();
+    srd_decoder->configure(settings.value("esp32/decoder").toString(), chans, opts);
+  }
+
   pthread_mutex_init(&devparms.mutexx, NULL);
 
   scrn_thread = new screen_thread;
@@ -188,13 +208,27 @@ UI_Mainwindow::UI_Mainwindow()
   devicemenu->setTitle("Device");
   devicemenu->addAction("Connect",    this, SLOT(open_connection()));
   devicemenu->addAction("Disconnect", this, SLOT(close_connection()));
+#if QT_VERSION < 0x060000
   devicemenu->addAction("Exit",       this, SLOT(close()), QKeySequence::Quit);
+#else
+  devicemenu->addAction("Exit", QKeySequence::Quit, this, SLOT(close()));
+#endif
   menubar->addMenu(devicemenu);
 
   settingsmenu = new QMenu(this);
   settingsmenu->setTitle("Settings");
   settingsmenu->addAction("Settings", this, SLOT(open_settings_dialog()));
   menubar->addMenu(settingsmenu);
+
+  // Non-standard features, used with the esp32_sigrok Rigol emulation
+  esp32menu = new QMenu(this);
+  esp32menu->setTitle("ESP32");
+  la_display_act = esp32menu->addAction("Show logic analyzer D0-D15");
+  la_display_act->setCheckable(true);
+  connect(la_display_act, SIGNAL(toggled(bool)), this, SLOT(toggle_la_display(bool)));
+  esp32menu->addAction("Logic channels && protocol decoder...", this, SLOT(open_la_dialog()));
+  awg_act = esp32menu->addAction("Signal generator...", this, SLOT(open_awg_dialog()));
+  menubar->addMenu(esp32menu);
 
   helpmenu = new QMenu(this);
   helpmenu->setTitle("Help");
@@ -213,6 +247,7 @@ UI_Mainwindow::UI_Mainwindow()
   waveForm->setRasterColor(Qt::darkGray);
   waveForm->setBorderSize(40);
   waveForm->setDeviceParameters(&devparms);
+  waveForm->setSigrokDecoder(srd_decoder);
 
   setCentralWidget(waveForm);
 
@@ -495,7 +530,11 @@ UI_Mainwindow::UI_Mainwindow()
   addAction(chan_scale_plus_act);
 
   chan_scale_plus_all_channels_act = new QAction(this);
+#if QT_VERSION < 0x060000
   chan_scale_plus_all_channels_act->setShortcut(QKeySequence(Qt::SHIFT + Qt::Key_Minus));
+#else
+  chan_scale_plus_all_channels_act->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_Minus));
+#endif
   connect(chan_scale_plus_all_channels_act, SIGNAL(triggered()), this, SLOT(chan_scale_plus_all()));
   addAction(chan_scale_plus_all_channels_act);
 
@@ -505,7 +544,11 @@ UI_Mainwindow::UI_Mainwindow()
   addAction(chan_scale_minus_act);
 
   chan_scale_minus_all_channels_act = new QAction(this);
+#if QT_VERSION < 0x060000
   chan_scale_minus_all_channels_act->setShortcut(QKeySequence(Qt::SHIFT + Qt::Key_Plus));
+#else
+  chan_scale_minus_all_channels_act->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_Plus));
+#endif
   connect(chan_scale_minus_all_channels_act, SIGNAL(triggered()), this, SLOT(chan_scale_minus_all()));
   addAction(chan_scale_minus_all_channels_act);
 
@@ -533,6 +576,10 @@ UI_Mainwindow::UI_Mainwindow()
   save_screenshot_act->setShortcut(QKeySequence::Print);
   connect(save_screenshot_act, SIGNAL(triggered()), this, SLOT(save_screenshot()));
   addAction(save_screenshot_act);
+
+  save_app_screenshot_act = new QAction(this);
+  connect(save_app_screenshot_act, SIGNAL(triggered()), this, SLOT(save_app_screenshot()));
+  addAction(save_app_screenshot_act);
 
   DPRwidget->setEnabled(false);
 
@@ -651,10 +698,12 @@ UI_Mainwindow::~UI_Mainwindow()
 {
   QSettings settings;
 
-  settings.setValue("path/savedir", recent_savedir);
+  settings.setValue("path/savedir", QString(recent_savedir));
 
   delete scrn_thread;
   delete appfont;
+  delete srd_decoder;
+  free(devparms.labuf);
   pthread_mutex_destroy(&devparms.mutexx);
 
   free(devparms.screenshot_buf);

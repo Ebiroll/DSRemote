@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2016 - 2020 Teunis van Beelen
+* Copyright (C) 2016 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *
@@ -60,6 +60,7 @@ public:
   int get_num_bytes_rcvd(void);
   void init_save_memory_edf_file(struct device_settings *devp, int,
                                  int, int, short **wav);
+  void init_save_memory_raw_file(struct device_settings *devp, FILE *, short **wav);
 
 private:
 
@@ -72,6 +73,8 @@ private:
 
   char err_str[4096];
 
+  FILE *file_out;
+
   struct device_settings *devparms;
 
   short **wavbuf;
@@ -80,6 +83,7 @@ private:
 
   void read_data(void);
   void save_memory_edf_file(void);
+  void save_memory_raw_file(void);
 };
 
 

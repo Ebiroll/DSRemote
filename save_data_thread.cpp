@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2015 - 2020 Teunis van Beelen
+* Copyright (C) 2015 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *
@@ -80,6 +80,8 @@ void save_data_thread::run()
             break;
     case 1: save_memory_edf_file();
             break;
+    case 2: save_memory_raw_file();
+            break;
     default: err_num = -4;
             break;
   }
@@ -88,7 +90,7 @@ void save_data_thread::run()
 
 void save_data_thread::read_data(void)
 {
-  msleep(100);
+  msleep(10);
 
   n_bytes_rcvd = tmc_read();
 
@@ -109,6 +111,16 @@ void save_data_thread::init_save_memory_edf_file(struct device_settings *devp, i
   wavbuf = wav;
 
   hdl = hdl_s;
+}
+
+
+void save_data_thread::init_save_memory_raw_file(struct device_settings *devp, FILE *f_s, short **wav)
+{
+  devparms = devp;
+
+  wavbuf = wav;
+
+  file_out = f_s;
 }
 
 
@@ -150,6 +162,58 @@ void save_data_thread::save_memory_edf_file(void)
       }
 
       if(edfwrite_digital_short_samples(hdl, wavbuf[chn] + (i * smps_per_record)))
+      {
+        strlcpy(err_str, "A file write error occurred.", 4096);
+
+        err_num = 3;
+
+        return;
+      }
+    }
+  }
+
+  err_num = 0;
+}
+
+
+void save_data_thread::save_memory_raw_file(void)
+{
+  int i, chn;
+
+  if(devparms == NULL)
+  {
+    strlcpy(err_str, "save_memory_raw_file(): Invalid devparms pointer.", 4096);
+
+    err_num = 1;
+
+    msleep(200);
+
+    return;
+  }
+
+  if(file_out == NULL)
+  {
+    strlcpy(err_str, "save_memory_raw_file(): Invalid file pointer.", 4096);
+
+    err_num = 2;
+
+    msleep(200);
+
+    return;
+  }
+
+  msleep(100);
+
+  for(i=0; i<devparms->acquirememdepth; i++)
+  {
+    for(chn=0; chn<MAX_CHNS; chn++)
+    {
+      if(!devparms->chandisplay[chn])
+      {
+        continue;
+      }
+
+      if(fwrite(&(wavbuf[chn][i]), 2, 1, file_out) != 1)
       {
         strlcpy(err_str, "A file write error occurred.", 4096);
 

@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2015 - 2020 Teunis van Beelen
+* Copyright (C) 2015 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *
@@ -42,6 +42,7 @@
 #include <QStringList>
 #include <QFont>
 #include <QTimer>
+#include <QMutex>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -50,6 +51,7 @@
 
 #include "mainwindow.h"
 #include "global.h"
+#include "sigrok_decoder.h"
 #include "connection.h"
 #include "tmc_dev.h"
 #include "utils.h"
@@ -88,7 +90,9 @@ public:
   void setUpdatesEnabled(bool);
   void setTrigLineVisible(void);
   void setDeviceParameters(struct device_settings *);
+  void setSigrokDecoder(SigrokDecoder *);
   bool hasMoveEvent(void);
+  int print_to_image(const char *);
 
 signals: void chan1Clicked();
          void chan2Clicked();
@@ -101,6 +105,8 @@ private slots:
   void trig_stat_timer_handler();
 
 private:
+
+  QMutex paint_mutex;
 
   QColor SignalColor[MAX_CHNS],
          BackgroundColor,
@@ -157,6 +163,8 @@ private:
   void drawFFT(QPainter *, int, int);
   void drawfpsLabel(QPainter *, int, int);
   void draw_decoder(QPainter *, int, int);
+  void draw_la(QPainter *, int, int);
+  SigrokDecoder *srd;
   int ascii_decode_control_char(char, char *, int);
 
   struct device_settings *devparms;

@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2015 - 2020 Teunis van Beelen
+* Copyright (C) 2015 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *
@@ -85,7 +85,7 @@ void UI_Mainwindow::open_connection()
     {
       strlcpy(dev_str, "/dev/usbtmc0", 256);
 
-      settings.setValue("connection/device", dev_str);
+      settings.setValue("connection/device", QString(dev_str));
     }
 
     device = tmc_open_usb(dev_str);
@@ -866,6 +866,15 @@ void UI_Mainwindow::get_device_model(const char *str)
 {
   devparms.channel_cnt = 0;
 
+  devparms.la_channel_cnt = 0;
+
+  devparms.awg_channel_cnt = 0;
+
+  if(strstr(str, "-S"))  // DS1000Z-S, MSO1000Z-S, DS2000A-S: built-in 2 channel generator
+  {
+    devparms.awg_channel_cnt = 2;
+  }
+
   devparms.bandwidth = 0;
 
   devparms.hordivisions = 14;
@@ -1124,9 +1133,13 @@ void UI_Mainwindow::get_device_model(const char *str)
     devparms.modelserie = 1;
   }
 
-  if(!strcmp(str, "MSO2302A"))
+  if(!strcmp(str, "MSO2302A"))  // also the esp32_sigrok emulation: 16 LA channels, 2 DAC sources
   {
     devparms.channel_cnt = 2;
+
+    devparms.la_channel_cnt = 16;
+
+    devparms.awg_channel_cnt = 2;
 
     devparms.bandwidth = 70;
 
@@ -1141,6 +1154,8 @@ void UI_Mainwindow::get_device_model(const char *str)
   {
     devparms.channel_cnt = 4;
 
+    devparms.la_channel_cnt = 16;
+
     devparms.bandwidth = 70;
 
     devparms.modelserie = 1;
@@ -1149,6 +1164,8 @@ void UI_Mainwindow::get_device_model(const char *str)
   if(!strcmp(str, "DS1074Z-S Plus"))
   {
     devparms.channel_cnt = 4;
+
+    devparms.la_channel_cnt = 16;
 
     devparms.bandwidth = 70;
 
@@ -1177,6 +1194,8 @@ void UI_Mainwindow::get_device_model(const char *str)
   {
     devparms.channel_cnt = 4;
 
+    devparms.la_channel_cnt = 16;
+
     devparms.bandwidth = 100;
 
     devparms.modelserie = 1;
@@ -1185,6 +1204,8 @@ void UI_Mainwindow::get_device_model(const char *str)
   if(!strcmp(str, "DS1104Z-S Plus"))
   {
     devparms.channel_cnt = 4;
+
+    devparms.la_channel_cnt = 16;
 
     devparms.bandwidth = 100;
 
@@ -1221,6 +1242,24 @@ void UI_Mainwindow::get_device_model(const char *str)
   if(!strcmp(str, "MSO1104Z-S"))
   {
     devparms.channel_cnt = 4;
+
+    devparms.bandwidth = 100;
+
+    devparms.modelserie = 1;
+  }
+
+  if(!strcmp(str, "DS1202Z-E"))
+  {
+    devparms.channel_cnt = 2;
+
+    devparms.bandwidth = 200;
+
+    devparms.modelserie = 1;
+  }
+
+  if(!strcmp(str, "DS1102Z-E"))
+  {
+    devparms.channel_cnt = 2;
 
     devparms.bandwidth = 100;
 
@@ -2800,6 +2839,12 @@ void UI_Mainwindow::screenUpdate()
   }
 
   scrn_thread->get_params(&devparms);
+
+  if(devparms.la_display && (devparms.labufsz > 0) && srd_decoder->enabled())
+  {
+    // 100 points per division
+    srd_decoder->decode(devparms.labuf, devparms.labufsz, 100.0 / devparms.timebasescale);
+  }
 
   if(devparms.thread_error_stat)
   {

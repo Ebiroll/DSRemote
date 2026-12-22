@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2015 - 2020 Teunis van Beelen
+* Copyright (C) 2015 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *
@@ -79,6 +79,9 @@ private:
     double counterfreq;
     int wavebufsz;
     short *wavebuf[MAX_CHNS];
+    int la_display;
+    int labufsz;
+    unsigned short *labuf;
     int error_stat;
     int error_line;
     int cmd_cue_idx_in;

@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2015 - 2020 Teunis van Beelen
+* Copyright (C) 2015 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *
@@ -42,6 +42,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <netdb.h>
+#include <errno.h>
 
 #include "tmc_dev.h"
 #include "utils.h"
@@ -49,7 +50,9 @@
 
 
 
-#define TMC_LAN_TIMEOUT   5000
+#define TMC_LAN_TIMEOUT   (5)
+
+#define TMC_TCP_PORT   (5555)
 
 #define MAX_CMD_LEN     (255)
 #define MAX_RESP_LEN    (1024 * 1024 * 2)
@@ -70,8 +73,13 @@ static int tmclan_send(const char *str)
 {
   int len;
 
-  fd_set temp_tcp_fds = tcp_fds;  /* because select overwrites the arguments */
-  struct timeval temp_timeout = timeout;
+  fd_set temp_tcp_fds;
+
+  struct timeval temp_timeout;
+
+  memcpy(&temp_tcp_fds, &tcp_fds, sizeof(fd_set));  /* because select overwrites the arguments */
+
+  memcpy(&temp_timeout, &timeout, sizeof(struct timeval));
 
   len = strlen(str);
 
@@ -79,8 +87,18 @@ static int tmclan_send(const char *str)
   {
     if(FD_ISSET(sockfd, &temp_tcp_fds))  /* check if our file descriptor is set */
     {
-      return send(sockfd, str, len, MSG_NOSIGNAL);
+      len = send(sockfd, str, len, MSG_NOSIGNAL);
+      if(len == -1)
+      {
+        perror("*** error *** send()");
+      }
+
+      return len;
     }
+  }
+  else
+  {
+    perror("*** error *** select()");
   }
 
   return -1;
@@ -89,15 +107,26 @@ static int tmclan_send(const char *str)
 
 static int tmclan_recv(char *buf, int sz)
 {
-  fd_set temp_tcp_fds = tcp_fds;  /* because select overwrites the arguments */
-  struct timeval temp_timeout = timeout;
+  int ret;
 
-  if(select(sockfd + 1, &temp_tcp_fds, 0, 0, &temp_timeout) != -1)
+  fd_set temp_tcp_fds;
+
+  struct timeval temp_timeout;
+
+  memcpy(&temp_tcp_fds, &tcp_fds, sizeof(fd_set));  /* because select overwrites the arguments */
+
+  memcpy(&temp_timeout, &timeout, sizeof(struct timeval));
+
+  ret = select(sockfd + 1, &temp_tcp_fds, 0, 0, &temp_timeout);
+  switch(ret)
   {
-    if(FD_ISSET(sockfd, &temp_tcp_fds))  /* check if our file descriptor is set */
-    {
-      return recv(sockfd, buf, sz, MSG_NOSIGNAL);
-    }
+    case  0 : return -2;  /* timeout */
+    case -1 : return -1;  /* error */
+  }
+
+  if(FD_ISSET(sockfd, &temp_tcp_fds))  /* check if our file descriptor is set */
+  {
+    return recv(sockfd, buf, sz, MSG_NOSIGNAL);
   }
 
   return -1;
@@ -166,9 +195,8 @@ struct tmcdev * tmclan_open(const char *host_or_ip)
   FD_ZERO(&tcp_fds);         /* clear file descriptor pool     */
   FD_SET(sockfd, &tcp_fds);  /* add our filedescriptor to pool */
 
-  timeout.tv_sec = 0;
-  timeout.tv_usec = TMC_LAN_TIMEOUT;
-  timeout.tv_usec *= 1000;
+  timeout.tv_sec = TMC_LAN_TIMEOUT;
+  timeout.tv_usec = 0;
 
   memset(&inet_address, 0, sizeof(struct sockaddr_in));
 
@@ -177,7 +205,7 @@ struct tmcdev * tmclan_open(const char *host_or_ip)
   {
     return NULL;
   }
-  inet_address.sin_port = htons(5555);
+  inet_address.sin_port = htons(TMC_TCP_PORT);
 
   if(connect(sockfd, (struct sockaddr *) &inet_address, sizeof(struct sockaddr)) < 0)
   {
@@ -284,7 +312,10 @@ int tmclan_write(struct tmcdev *tmc_device __attribute__ ((unused)), const char 
     printf("tmc_lan write: %s", buf);
   }
 
-  if(!strncmp(buf, "*RST", 4))  qry = 1;
+  if((!strncmp(buf, "*RST", 4)) || (!strncmp(buf, ":AUT", 4)))
+  {
+    qry = 1;
+  }
 
   n = tmclan_send(buf);
 
@@ -332,7 +363,7 @@ int tmclan_write(struct tmcdev *tmc_device __attribute__ ((unused)), const char 
 
 
 /*
- * TMC Blockheader ::= #NXXXXXX: is used to describe
+ * TMC Blockheader #NXXXXXX is used to describe
  * the length of the data stream, wherein, # is the start denoter of
  * the data stream; N is less than or equal to 9; the N figures
  * followed N represents the length of the data stream in bytes.
@@ -342,9 +373,9 @@ int tmclan_write(struct tmcdev *tmc_device __attribute__ ((unused)), const char 
  */
 int tmclan_read(struct tmcdev *tmc_device)
 {
-  int n, size, size2, len;
+  int n, hdr_type_block=1, size=0, num_len=0, payload_sz=0, pkt_sz=0;
 
-  char blockhdr[32];
+  char arr[16];
 
   if(sockfd == -1)
   {
@@ -355,20 +386,48 @@ int tmclan_read(struct tmcdev *tmc_device)
 
   tmc_device->sz = 0;
 
-  size = 0;
-
-  while(1)
+  for(int i=0; ; i++)
   {
     n = tmclan_recv(tmc_device->hdrbuf + size, MAX_RESP_LEN - size);
 
-    if(n < 1)
+//    fprintf(stderr, "tmclan_recv():  loop: %i   n: %i\n", i, n);
+
+    if(n == -2)  /* timeout */
     {
       return -2;
     }
 
     size += n;
 
-    if(tmc_device->hdrbuf[size - 1] == '\n')
+    if(hdr_type_block)
+    {
+      if(tmc_device->hdrbuf[0] != '#')  hdr_type_block = 0;
+    }
+
+    if(hdr_type_block && !pkt_sz && (size > 2))
+    {
+      num_len = tmc_device->hdrbuf[1] - '0';
+      if((num_len < 1) || (num_len > 9))  return -1;
+
+      if(size > num_len + 2)
+      {
+        memcpy(arr, tmc_device->hdrbuf + 2, num_len);
+        arr[num_len] = 0;
+        payload_sz = atoi(arr);
+
+        pkt_sz = payload_sz + num_len + 3;  /* #NXXX....payload...\n */
+
+//        fprintf(stderr, "size: %i  pkt_sz: %i\n", size, pkt_sz);
+      }
+    }
+
+    if(pkt_sz && (pkt_sz == size) && (tmc_device->hdrbuf[size - 1] == '\n'))
+    {
+//      fprintf(stderr, "size: %i  pkt_sz: %i\n", size, pkt_sz);
+      break;
+    }
+
+    if(!hdr_type_block && (tmc_device->hdrbuf[size - 1] == '\n'))
     {
       break;
     }
@@ -385,7 +444,7 @@ int tmclan_read(struct tmcdev *tmc_device)
 
   tmc_device->hdrbuf[size] = 0;
 
-  if(tmc_device->hdrbuf[0] != '#')
+  if(!hdr_type_block)
   {
     if(tmc_device->hdrbuf[size - 1] == '\n')
     {
@@ -399,33 +458,15 @@ int tmclan_read(struct tmcdev *tmc_device)
     return tmc_device->sz;
   }
 
-  strncpy(blockhdr, tmc_device->hdrbuf, 16);
+  if((num_len < 1) || (num_len > 9))  return -1;
 
-  len = blockhdr[1] - '0';
+  size--;  /* remove the last character ('\n') */
 
-  if((len < 1) || (len > 9))
-  {
-    blockhdr[31] = 0;
+  if(size <= payload_sz)  return -1;
 
-    return -1;
-  }
+  tmc_device->buf = tmc_device->hdrbuf + num_len + 2;
 
-  blockhdr[len + 2] = 0;
-
-  size2 = atoi(blockhdr + 2);
-
-  size--;  // remove the last character
-
-  if(size < size2)
-  {
-    blockhdr[31] = 0;
-
-    return -1;
-  }
-
-  tmc_device->buf = tmc_device->hdrbuf + len + 2;
-
-  tmc_device->sz = size2;
+  tmc_device->sz = payload_sz;
 
   return tmc_device->sz;
 }

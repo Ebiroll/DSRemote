@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2016 - 2020 Teunis van Beelen
+* Copyright (C) 2016 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *
@@ -96,6 +96,7 @@ UI_wave_window::UI_wave_window(struct device_settings *p_devparms, short *wbuf[M
   savemenu = new QMenu(this);
   savemenu->setTitle("Save");
   savemenu->addAction("Save to EDF file", this, SLOT(save_wi_buffer_to_edf()));
+  savemenu->addAction("Save to RAW binary file", this, SLOT(save_wi_buffer_to_raw()));
   menubar->addMenu(savemenu);
 
   helpmenu = new QMenu(this);
@@ -171,6 +172,12 @@ UI_wave_window::~UI_wave_window()
 void UI_wave_window::save_wi_buffer_to_edf()
 {
   mainwindow->save_wave_inspector_buffer_to_edf(devparms);
+}
+
+
+void UI_wave_window::save_wi_buffer_to_raw()
+{
+  mainwindow->save_wave_inspector_buffer_to_raw(devparms);
 }
 
 

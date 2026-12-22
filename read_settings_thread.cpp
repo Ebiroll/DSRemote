@@ -3,7 +3,7 @@
 *
 * Author: Teunis van Beelen
 *
-* Copyright (C) 2016 - 2020 Teunis van Beelen
+* Copyright (C) 2016 - 2025 Teunis van Beelen
 *
 * Email: teuniz@protonmail.com
 *
@@ -79,6 +79,8 @@ void read_settings_thread::run()
 
   char str[512]="";
 
+  struct timespec rqtp;
+
   err_num = -1;
 
   if(device == NULL) return;
@@ -89,7 +91,10 @@ void read_settings_thread::run()
 
   if(delay > 0)
   {
-    sleep(delay);
+    rqtp.tv_nsec = 0;
+    rqtp.tv_sec = delay;
+
+    while(nanosleep(&rqtp, &rqtp)) {};
   }
 
   for(chn=0; chn<devparms->channel_cnt; chn++)
@@ -384,7 +389,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":TIM:OFFS?") != 10)
+  strlcpy(str, ":TIM:OFFS?", 512);
+
+  if(tmc_write(str) != 10)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -400,7 +407,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":TIM:SCAL?") != 10)
+  strlcpy(str, ":TIM:SCAL?", 512);
+
+  if(tmc_write(str) != 10)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -416,7 +425,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":TIM:DEL:ENAB?") != 14)
+  strlcpy(str, ":TIM:DEL:ENAB?", 512);
+
+  if(tmc_write(str) != 14)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -444,7 +455,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":TIM:DEL:OFFS?") != 14)
+  strlcpy(str, ":TIM:DEL:OFFS?", 512);
+
+  if(tmc_write(str) != 14)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -460,7 +473,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":TIM:DEL:SCAL?") != 14)
+  strlcpy(str, ":TIM:DEL:SCAL?", 512);
+
+  if(tmc_write(str) != 14)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -478,7 +493,9 @@ void read_settings_thread::run()
   {
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":TIM:HREF:MODE?") != 15)
+    strlcpy(str, ":TIM:HREF:MODE?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -510,7 +527,9 @@ void read_settings_thread::run()
 
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":TIM:HREF:POS?") != 14)
+    strlcpy(str, ":TIM:HREF:POS?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -527,7 +546,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":TIM:MODE?") != 10)
+  strlcpy(str, ":TIM:MODE?", 512);
+
+  if(tmc_write(str) != 10)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -561,7 +582,9 @@ void read_settings_thread::run()
   {
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":TIM:VERN?") != 10)
+    strlcpy(str, ":TIM:VERN?", 512);
+
+    if(tmc_write(str) != 10)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -592,7 +615,9 @@ void read_settings_thread::run()
   {
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":TIM:XY1:DISP?") != 14)
+    strlcpy(str, ":TIM:XY1:DISP?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -620,7 +645,9 @@ void read_settings_thread::run()
 
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":TIM:XY2:DISP?") != 14)
+    strlcpy(str, ":TIM:XY2:DISP?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -649,7 +676,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":TRIG:COUP?") != 11)
+  strlcpy(str, ":TRIG:COUP?", 512);
+
+  if(tmc_write(str) != 11)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -685,7 +714,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":TRIG:SWE?") != 10)
+  strlcpy(str, ":TRIG:SWE?", 512);
+
+  if(tmc_write(str) != 10)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -717,7 +748,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":TRIG:MODE?") != 11)
+  strlcpy(str, ":TRIG:MODE?", 512);
+
+  if(tmc_write(str) != 11)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -769,15 +802,45 @@ void read_settings_thread::run()
                     {
                       devparms->triggermode = 9;
                     }
-                    else
-                    {
-                      line = __LINE__;
-                      goto GDS_OUT_ERROR;
-                    }
+                    else if(!strcmp(device->buf, "WIND"))
+                      {
+                        devparms->triggermode = 10;
+                      }
+                      else if(!strcmp(device->buf, "RUNT"))
+                        {
+                          devparms->triggermode = 11;
+                        }
+                        else if(!strcmp(device->buf, "DUR"))
+                          {
+                            devparms->triggermode = 12;
+                          }
+                          else if(!strcmp(device->buf, "DEL"))
+                            {
+                              devparms->triggermode = 13;
+                            }
+                            else if(!strcmp(device->buf, "TIM"))
+                              {
+                                devparms->triggermode = 14;
+                              }
+                              else if(!strcmp(device->buf, "NEDG"))
+                                {
+                                  devparms->triggermode = 15;
+                                }
+                                else if(!strcmp(device->buf, "SHOL"))
+                                  {
+                                    devparms->triggermode = 16;
+                                  }
+                                  else
+                                  {
+                                    line = __LINE__;
+                                    goto GDS_OUT_ERROR;
+                                  }
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":TRIG:STAT?") != 11)
+  strlcpy(str, ":TRIG:STAT?", 512);
+
+  if(tmc_write(str) != 11)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -821,7 +884,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":TRIG:EDG:SLOP?") != 15)
+  strlcpy(str, ":TRIG:EDG:SLOP?", 512);
+
+  if(tmc_write(str) != 15)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -853,7 +918,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":TRIG:EDG:SOUR?") != 15)
+  strlcpy(str, ":TRIG:EDG:SOUR?", 512);
+
+  if(tmc_write(str) != 15)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -867,38 +934,62 @@ void read_settings_thread::run()
 
   if(!strcmp(device->buf, "CHAN1"))
   {
-    devparms->triggeredgesource = 0;
+    devparms->triggeredgesource = TRIG_SRC_CHAN1;
   }
   else if(!strcmp(device->buf, "CHAN2"))
     {
-      devparms->triggeredgesource = 1;
+      devparms->triggeredgesource = TRIG_SRC_CHAN2;
     }
     else if(!strcmp(device->buf, "CHAN3"))
       {
-        devparms->triggeredgesource = 2;
+        devparms->triggeredgesource = TRIG_SRC_CHAN3;
       }
       else if(!strcmp(device->buf, "CHAN4"))
         {
-          devparms->triggeredgesource = 3;
+          devparms->triggeredgesource = TRIG_SRC_CHAN4;
         }
         else if(!strcmp(device->buf, "EXT"))
           {
-            devparms->triggeredgesource = 4;
+            devparms->triggeredgesource = TRIG_SRC_EXT;
           }
           else if(!strcmp(device->buf, "EXT5"))
             {
-              devparms->triggeredgesource = 5;
+              devparms->triggeredgesource = TRIG_SRC_EXT;
             }  // DS1000Z: "AC", DS6000: "ACL" !!
             else if((!strcmp(device->buf, "AC")) || (!strcmp(device->buf, "ACL")))
               {
-                devparms->triggeredgesource = 6;
+                devparms->triggeredgesource = TRIG_SRC_ACL;
               }
-              else
-              {
-                line = __LINE__;
-                goto GDS_OUT_ERROR;
-              }
+              else if((device->buf[0] == 'D') && (isdigit(device->buf[1])))
+                {
+                  if(devparms->la_channel_cnt > 0)
+                  {
+                    devparms->triggeredgesource = 7 + atoi(device->buf + 1);
+                  }
+                  else
+                  {
+                    devparms->triggeredgesource = 0;
 
+                    usleep(TMC_GDS_DELAY);
+
+                    strlcpy(str, ":TRIG:EDG:SOUR CHAN1", 512);
+
+                    if(tmc_write(str) != 20)
+                    {
+                      line = __LINE__;
+                      goto GDS_OUT_ERROR;
+                    }
+
+                    usleep(TMC_GDS_DELAY);
+                  }
+                }
+                else
+                {
+                  line = __LINE__;
+                  goto GDS_OUT_ERROR;
+                }
+
+  /* temporary change the trigger source so that we can retrieve the respective trigger levels */
   for(chn=0; chn<devparms->channel_cnt; chn++)
   {
     snprintf(str, 512, ":TRIG:EDG:SOUR CHAN%i", chn + 1);
@@ -913,7 +1004,9 @@ void read_settings_thread::run()
 
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":TRIG:EDG:LEV?") != 14)
+    strlcpy(str, ":TRIG:EDG:LEV?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -928,7 +1021,8 @@ void read_settings_thread::run()
     devparms->triggeredgelevel[chn] = atof(device->buf);
   }
 
-  if(devparms->triggeredgesource < 4)
+  /* now set the trigger source back to what it was before */
+  if(devparms->triggeredgesource <= TRIG_SRC_CHAN4)
   {
     snprintf(str, 512, ":TRIG:EDG:SOUR CHAN%i", devparms->triggeredgesource + 1);
 
@@ -940,43 +1034,60 @@ void read_settings_thread::run()
       goto GDS_OUT_ERROR;
     }
   }
-
-  if(devparms->triggeredgesource== 4)
-  {
-    usleep(TMC_GDS_DELAY);
-
-    if(tmc_write(":TRIG:EDG:SOUR EXT") != 18)
+  else if(devparms->triggeredgesource == TRIG_SRC_EXT)
     {
-      line = __LINE__;
-      goto GDS_OUT_ERROR;
+      usleep(TMC_GDS_DELAY);
+
+      strlcpy(str, ":TRIG:EDG:SOUR EXT", 512);
+
+      if(tmc_write(str) != 18)
+      {
+        line = __LINE__;
+        goto GDS_OUT_ERROR;
+      }
     }
-  }
+    else if(devparms->triggeredgesource == TRIG_SRC_EXT5)
+      {
+        usleep(TMC_GDS_DELAY);
 
-  if(devparms->triggeredgesource== 5)
-  {
-    usleep(TMC_GDS_DELAY);
+        strlcpy(str, ":TRIG:EDG:SOUR EXT5", 512);
 
-    if(tmc_write(":TRIG:EDG:SOUR EXT5") != 19)
-    {
-      line = __LINE__;
-      goto GDS_OUT_ERROR;
-    }
-  }
+        if(tmc_write(str) != 19)
+        {
+          line = __LINE__;
+          goto GDS_OUT_ERROR;
+        }
+      }
+      else if(devparms->triggeredgesource == TRIG_SRC_ACL)
+        {
+          usleep(TMC_GDS_DELAY);
 
-  if(devparms->triggeredgesource== 6)
-  {
-    usleep(TMC_GDS_DELAY);
+          strlcpy(str, ":TRIG:EDG:SOUR AC", 512);
 
-    if(tmc_write(":TRIG:EDG:SOUR AC") != 17)
-    {
-      line = __LINE__;
-      goto GDS_OUT_ERROR;
-    }
-  }
+          if(tmc_write(str) != 17)
+          {
+            line = __LINE__;
+            goto GDS_OUT_ERROR;
+          }
+        }
+        else if((devparms->triggeredgesource >= TRIG_SRC_LA_D0) && (devparms->la_channel_cnt > 0))
+          {
+            snprintf(str, 512, ":TRIG:EDG:SOUR D%i", devparms->triggeredgesource - TRIG_SRC_LA_D0);
+
+            usleep(TMC_GDS_DELAY);
+
+            if((tmc_write(str) != 17) && (tmc_write(str) != 18))
+            {
+              line = __LINE__;
+              goto GDS_OUT_ERROR;
+            }
+          }
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":TRIG:HOLD?") != 11)
+  strlcpy(str, ":TRIG:HOLD?", 512);
+
+  if(tmc_write(str) != 11)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -992,7 +1103,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":ACQ:SRAT?") != 10)
+  strlcpy(str, ":ACQ:SRAT?", 512);
+
+  if(tmc_write(str) != 10)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -1008,7 +1121,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":DISP:GRID?") != 11)
+  strlcpy(str, ":DISP:GRID?", 512);
+
+  if(tmc_write(str) != 11)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -1040,7 +1155,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":MEAS:COUN:SOUR?") != 16)
+  strlcpy(str, ":MEAS:COUN:SOUR?", 512);
+
+  if(tmc_write(str) != 16)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -1080,7 +1197,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":DISP:TYPE?") != 11)
+  strlcpy(str, ":DISP:TYPE?", 512);
+
+  if(tmc_write(str) != 11)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -1108,7 +1227,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":ACQ:TYPE?") != 10)
+  strlcpy(str, ":ACQ:TYPE?", 512);
+
+  if(tmc_write(str) != 10)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -1144,7 +1265,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":ACQ:AVER?") != 10)
+  strlcpy(str, ":ACQ:AVER?", 512);
+
+  if(tmc_write(str) != 10)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -1160,7 +1283,9 @@ void read_settings_thread::run()
 
   usleep(TMC_GDS_DELAY);
 
-  if(tmc_write(":DISP:GRAD:TIME?") != 16)
+  strlcpy(str, ":DISP:GRAD:TIME?", 512);
+
+  if(tmc_write(str) != 16)
   {
     line = __LINE__;
     goto GDS_OUT_ERROR;
@@ -1200,21 +1325,27 @@ void read_settings_thread::run()
               {
                 devparms->displaygrading = 50;
               }
-              else if(!strcmp(device->buf, "INF"))
+              else if(!strcmp(device->buf, "10"))
                 {
-                  devparms->displaygrading = 10000;
+                  devparms->displaygrading = 100;
                 }
-                else
-                {
-                  line = __LINE__;
-                  goto GDS_OUT_ERROR;
-                }
+                else if(!strcmp(device->buf, "INF"))
+                  {
+                    devparms->displaygrading = 10000;
+                  }
+                  else
+                  {
+                    line = __LINE__;
+                    goto GDS_OUT_ERROR;
+                  }
 
   usleep(TMC_GDS_DELAY);
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":CALC:FFT:SPL?") != 14)
+    strlcpy(str, ":CALC:FFT:SPL?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1222,7 +1353,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":MATH:FFT:SPL?") != 14)
+    strlcpy(str, ":MATH:FFT:SPL?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1241,7 +1374,9 @@ void read_settings_thread::run()
 #if 0
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":CALC:MODE?") != 11)
+    strlcpy(str, ":CALC:MODE?", 512);
+
+    if(tmc_write(str) != 11)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1264,7 +1399,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":MATH:DISP?") != 11)
+    strlcpy(str, ":MATH:DISP?", 512);
+
+    if(tmc_write(str) != 11)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1282,7 +1419,9 @@ void read_settings_thread::run()
     {
       usleep(TMC_GDS_DELAY);
 
-      if(tmc_write(":MATH:OPER?") != 11)
+      strlcpy(str, ":MATH:OPER?", 512);
+
+      if(tmc_write(str) != 11)
       {
         line = __LINE__;
         goto GDS_OUT_ERROR;
@@ -1309,7 +1448,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":CALC:FFT:VSM?") != 14)
+    strlcpy(str, ":CALC:FFT:VSM?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1317,7 +1458,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":MATH:FFT:UNIT?") != 15)
+    strlcpy(str, ":MATH:FFT:UNIT?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1351,7 +1494,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":CALC:FFT:SOUR?") != 15)
+    strlcpy(str, ":CALC:FFT:SOUR?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1359,7 +1504,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":MATH:FFT:SOUR?") != 15)
+    strlcpy(str, ":MATH:FFT:SOUR?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1399,7 +1546,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":CALC:FFT:HSP?") != 14)
+    strlcpy(str, ":CALC:FFT:HSP?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1413,7 +1562,9 @@ void read_settings_thread::run()
 
     devparms->math_fft_hscale = atof(device->buf);
 
-//     if(tmc_write(":CALC:FFT:HSC?") != 14)
+//     strlcpy(str, ":CALC:FFT:HSC?", 512);
+//
+//     if(tmc_write(str) != 14)
 //     {
 //       line = __LINE__;
 //       goto GDS_OUT_ERROR;
@@ -1441,7 +1592,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":MATH:FFT:HSC?") != 14)
+    strlcpy(str, ":MATH:FFT:HSC?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1460,7 +1613,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":CALC:FFT:HCEN?") != 15)
+    strlcpy(str, ":CALC:FFT:HCEN?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1468,7 +1623,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":MATH:FFT:HCEN?") != 15)
+    strlcpy(str, ":MATH:FFT:HCEN?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1487,7 +1644,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":CALC:FFT:VOFF?") != 15)
+    strlcpy(str, ":CALC:FFT:VOFF?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1503,7 +1662,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":MATH:OFFS?") != 11)
+    strlcpy(str, ":MATH:OFFS?", 512);
+
+    if(tmc_write(str) != 11)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1522,7 +1683,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":CALC:FFT:VSC?") != 14)
+    strlcpy(str, ":CALC:FFT:VSC?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1545,7 +1708,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":MATH:SCAL?") != 11)
+    strlcpy(str, ":MATH:SCAL?", 512);
+
+    if(tmc_write(str) != 11)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1564,7 +1729,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:MODE?") != 11)
+    strlcpy(str, ":BUS1:MODE?", 512);
+
+    if(tmc_write(str) != 11)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1572,7 +1739,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:MODE?") != 11)
+    strlcpy(str, ":DEC1:MODE?", 512);
+
+    if(tmc_write(str) != 11)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1610,7 +1779,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:DISP?") != 11)
+    strlcpy(str, ":BUS1:DISP?", 512);
+
+    if(tmc_write(str) != 11)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1618,7 +1789,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:DISP?") != 11)
+    strlcpy(str, ":DEC1:DISP?", 512);
+
+    if(tmc_write(str) != 11)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1637,7 +1810,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:FORM?") != 11)
+    strlcpy(str, ":BUS1:FORM?", 512);
+
+    if(tmc_write(str) != 11)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1645,7 +1820,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:FORM?") != 11)
+    strlcpy(str, ":DEC1:FORM?", 512);
+
+    if(tmc_write(str) != 11)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1683,7 +1860,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:SPI:OFFS?") != 15)
+    strlcpy(str, ":BUS1:SPI:OFFS?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1691,7 +1870,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:POS?") != 10)
+    strlcpy(str, ":DEC1:POS?", 512);
+
+    if(tmc_write(str) != 10)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1710,7 +1891,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:SPI:MISO:THR?") != 19)
+    strlcpy(str, ":BUS1:SPI:MISO:THR?", 512);
+
+    if(tmc_write(str) != 19)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1718,7 +1901,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:THRE:CHAN1?") != 17)
+    strlcpy(str, ":DEC1:THRE:CHAN1?", 512);
+
+    if(tmc_write(str) != 17)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1737,7 +1922,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:SPI:MOSI:THR?") != 19)
+    strlcpy(str, ":BUS1:SPI:MOSI:THR?", 512);
+
+    if(tmc_write(str) != 19)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1745,7 +1932,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:THRE:CHAN2?") != 17)
+    strlcpy(str, ":DEC1:THRE:CHAN2?", 512);
+
+    if(tmc_write(str) != 17)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1760,65 +1949,78 @@ void read_settings_thread::run()
 
   devparms->math_decode_threshold[1] = atof(device->buf);
 
-  usleep(TMC_GDS_DELAY);
-
-  if(devparms->modelserie != 1)
+  if(devparms->channel_cnt == 4)
   {
-    if(tmc_write(":BUS1:SPI:SCLK:THR?") != 19)
+    usleep(TMC_GDS_DELAY);
+
+    if(devparms->modelserie != 1)
+    {
+      strlcpy(str, ":BUS1:SPI:SCLK:THR?", 512);
+
+      if(tmc_write(str) != 19)
+      {
+        line = __LINE__;
+        goto GDS_OUT_ERROR;
+      }
+    }
+    else
+    {
+      strlcpy(str, ":DEC1:THRE:CHAN3?", 512);
+
+      if(tmc_write(str) != 17)
+      {
+        line = __LINE__;
+        goto GDS_OUT_ERROR;
+      }
+    }
+
+    if(tmc_read() < 1)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
     }
-  }
-  else
-  {
-    if(tmc_write(":DEC1:THRE:CHAN3?") != 17)
+
+    devparms->math_decode_threshold[2] = atof(device->buf);
+
+    usleep(TMC_GDS_DELAY);
+
+    if(devparms->modelserie != 1)
+    {
+      strlcpy(str, ":BUS1:SPI:SS:THR?", 512);
+
+      if(tmc_write(str) != 17)
+      {
+        line = __LINE__;
+        goto GDS_OUT_ERROR;
+      }
+    }
+    else
+    {
+      strlcpy(str, ":DEC1:THRE:CHAN4?", 512);
+
+      if(tmc_write(str) != 17)
+      {
+        line = __LINE__;
+        goto GDS_OUT_ERROR;
+      }
+    }
+
+    if(tmc_read() < 1)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
     }
+
+    devparms->math_decode_threshold[3] = atof(device->buf);
   }
-
-  if(tmc_read() < 1)
-  {
-    line = __LINE__;
-    goto GDS_OUT_ERROR;
-  }
-
-  devparms->math_decode_threshold[2] = atof(device->buf);
-
-  usleep(TMC_GDS_DELAY);
-
-  if(devparms->modelserie != 1)
-  {
-    if(tmc_write(":BUS1:SPI:SS:THR?") != 17)
-    {
-      line = __LINE__;
-      goto GDS_OUT_ERROR;
-    }
-  }
-  else
-  {
-    if(tmc_write(":DEC1:THRE:CHAN4?") != 17)
-    {
-      line = __LINE__;
-      goto GDS_OUT_ERROR;
-    }
-  }
-
-  if(tmc_read() < 1)
-  {
-    line = __LINE__;
-    goto GDS_OUT_ERROR;
-  }
-
-  devparms->math_decode_threshold[3] = atof(device->buf);
 
   if(devparms->modelserie != 1)
   {
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":BUS1:RS232:TTHR?") != 17)
+    strlcpy(str, ":BUS1:RS232:TTHR?", 512);
+
+    if(tmc_write(str) != 17)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1835,7 +2037,9 @@ void read_settings_thread::run()
 
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":BUS1:RS232:RTHR?") != 17)
+    strlcpy(str, ":BUS1:RS232:RTHR?", 512);
+
+    if(tmc_write(str) != 17)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1855,7 +2059,9 @@ void read_settings_thread::run()
   {
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":DEC1:THRE:AUTO?") != 16)
+    strlcpy(str, ":DEC1:THRE:AUTO?", 512);
+
+    if(tmc_write(str) != 16)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1874,7 +2080,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:RS232:RX?") != 15)
+    strlcpy(str, ":BUS1:RS232:RX?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1882,7 +2090,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:UART:RX?") != 14)
+    strlcpy(str, ":DEC1:UART:RX?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1924,7 +2134,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:RS232:TX?") != 15)
+    strlcpy(str, ":BUS1:RS232:TX?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1932,7 +2144,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:UART:TX?") != 14)
+    strlcpy(str, ":DEC1:UART:TX?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1974,7 +2188,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:RS232:POL?") != 16)
+    strlcpy(str, ":BUS1:RS232:POL?", 512);
+
+    if(tmc_write(str) != 16)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -1982,7 +2198,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:UART:POL?") != 15)
+    strlcpy(str, ":DEC1:UART:POL?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2008,7 +2226,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:RS232:END?") != 16)
+    strlcpy(str, ":BUS1:RS232:END?", 512);
+
+    if(tmc_write(str) != 16)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2016,7 +2236,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:UART:END?") != 15)
+    strlcpy(str, ":DEC1:UART:END?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2042,7 +2264,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:RS232:BAUD?") != 17)
+    strlcpy(str, ":BUS1:RS232:BAUD?", 512);
+
+    if(tmc_write(str) != 17)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2050,7 +2274,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:UART:BAUD?") != 16)
+    strlcpy(str, ":DEC1:UART:BAUD?", 512);
+
+    if(tmc_write(str) != 16)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2070,7 +2296,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:RS232:DBIT?") != 17)
+    strlcpy(str, ":BUS1:RS232:DBIT?", 512);
+
+    if(tmc_write(str) != 17)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2078,7 +2306,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:UART:WIDT?") != 16)
+    strlcpy(str, ":DEC1:UART:WIDT?", 512);
+
+    if(tmc_write(str) != 16)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2097,7 +2327,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:RS232:SBIT?") != 17)
+    strlcpy(str, ":BUS1:RS232:SBIT?", 512);
+
+    if(tmc_write(str) != 17)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2105,7 +2337,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:UART:STOP?") != 16)
+    strlcpy(str, ":DEC1:UART:STOP?", 512);
+
+    if(tmc_write(str) != 16)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2135,7 +2369,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:RS232:PAR?") != 16)
+    strlcpy(str, ":BUS1:RS232:PAR?", 512);
+
+    if(tmc_write(str) != 16)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2143,7 +2379,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:UART:PAR?") != 15)
+    strlcpy(str, ":DEC1:UART:PAR?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2177,7 +2415,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:SPI:SCLK:SOUR?") != 20)
+    strlcpy(str, ":BUS1:SPI:SCLK:SOUR?", 512);
+
+    if(tmc_write(str) != 20)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2185,7 +2425,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:SPI:CLK?") != 14)
+    strlcpy(str, ":DEC1:SPI:CLK?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2219,7 +2461,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:SPI:MISO:SOUR?") != 20)
+    strlcpy(str, ":BUS1:SPI:MISO:SOUR?", 512);
+
+    if(tmc_write(str) != 20)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2227,7 +2471,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:SPI:MISO?") != 15)
+    strlcpy(str, ":DEC1:SPI:MISO?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2269,7 +2515,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:SPI:MOSI:SOUR?") != 20)
+    strlcpy(str, ":BUS1:SPI:MOSI:SOUR?", 512);
+
+    if(tmc_write(str) != 20)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2277,7 +2525,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:SPI:MOSI?") != 15)
+    strlcpy(str, ":DEC1:SPI:MOSI?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2319,7 +2569,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:SPI:SS:SOUR?") != 18)
+    strlcpy(str, ":BUS1:SPI:SS:SOUR?", 512);
+
+    if(tmc_write(str) != 18)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2327,7 +2579,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:SPI:CS?") != 13)
+    strlcpy(str, ":DEC1:SPI:CS?", 512);
+
+    if(tmc_write(str) != 13)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2369,7 +2623,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:SPI:SS:POL?") != 17)
+    strlcpy(str, ":BUS1:SPI:SS:POL?", 512);
+
+    if(tmc_write(str) != 17)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2377,7 +2633,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:SPI:SEL?") != 14)
+    strlcpy(str, ":DEC1:SPI:SEL?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2411,7 +2669,9 @@ void read_settings_thread::run()
   {
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":DEC1:SPI:MODE?") != 15)
+    strlcpy(str, ":DEC1:SPI:MODE?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2437,7 +2697,9 @@ void read_settings_thread::run()
   {
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":DEC1:SPI:TIM?") != 14)
+    strlcpy(str, ":DEC1:SPI:TIM?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2456,7 +2718,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:SPI:MOSI:POL?") != 19)
+    strlcpy(str, ":BUS1:SPI:MOSI:POL?", 512);
+
+    if(tmc_write(str) != 19)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2464,7 +2728,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:SPI:POL?") != 14)
+    strlcpy(str, ":DEC1:SPI:POL?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2490,7 +2756,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:SPI:SCLK:SLOP?") != 20)
+    strlcpy(str, ":BUS1:SPI:SCLK:SLOP?", 512);
+
+    if(tmc_write(str) != 20)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2498,7 +2766,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:SPI:EDGE?") != 15)
+    strlcpy(str, ":DEC1:SPI:EDGE?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2532,7 +2802,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:SPI:DBIT?") != 15)
+    strlcpy(str, ":BUS1:SPI:DBIT?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2540,7 +2812,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:SPI:WIDT?") != 15)
+    strlcpy(str, ":DEC1:SPI:WIDT?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2559,7 +2833,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie != 1)
   {
-    if(tmc_write(":BUS1:SPI:END?") != 14)
+    strlcpy(str, ":BUS1:SPI:END?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2567,7 +2843,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":DEC1:SPI:END?") != 14)
+    strlcpy(str, ":DEC1:SPI:END?", 512);
+
+    if(tmc_write(str) != 14)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2593,7 +2871,9 @@ void read_settings_thread::run()
 
   if(devparms->modelserie == 1)
   {
-    if(tmc_write(":FUNC:WREC:ENAB?") != 16)
+    strlcpy(str, ":FUNC:WREC:ENAB?", 512);
+
+    if(tmc_write(str) != 16)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2621,7 +2901,9 @@ void read_settings_thread::run()
   }
   else
   {
-    if(tmc_write(":FUNC:WRM?") != 10)
+    strlcpy(str, ":FUNC:WRM?", 512);
+
+    if(tmc_write(str) != 10)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2656,7 +2938,9 @@ void read_settings_thread::run()
   {
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":FUNC:WREC:FEND?") != 16)
+    strlcpy(str, ":FUNC:WREC:FEND?", 512);
+
+    if(tmc_write(str) != 16)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2672,7 +2956,9 @@ void read_settings_thread::run()
 
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":FUNC:WREC:FMAX?") != 16)
+    strlcpy(str, ":FUNC:WREC:FMAX?", 512);
+
+    if(tmc_write(str) != 16)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2688,7 +2974,9 @@ void read_settings_thread::run()
 
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":FUNC:WREC:FINT?") != 16)
+    strlcpy(str, ":FUNC:WREC:FINT?", 512);
+
+    if(tmc_write(str) != 16)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2704,7 +2992,9 @@ void read_settings_thread::run()
 
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":FUNC:WREP:FST?") != 15)
+    strlcpy(str, ":FUNC:WREP:FST?", 512);
+
+    if(tmc_write(str) != 15)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2720,7 +3010,9 @@ void read_settings_thread::run()
 
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":FUNC:WREP:FEND?") != 16)
+    strlcpy(str, ":FUNC:WREP:FEND?", 512);
+
+    if(tmc_write(str) != 16)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2736,7 +3028,9 @@ void read_settings_thread::run()
 
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":FUNC:WREP:FMAX?") != 16)
+    strlcpy(str, ":FUNC:WREP:FMAX?", 512);
+
+    if(tmc_write(str) != 16)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2752,7 +3046,9 @@ void read_settings_thread::run()
 
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":FUNC:WREP:FINT?") != 16)
+    strlcpy(str, ":FUNC:WREP:FINT?", 512);
+
+    if(tmc_write(str) != 16)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
@@ -2768,7 +3064,9 @@ void read_settings_thread::run()
 
     usleep(TMC_GDS_DELAY);
 
-    if(tmc_write(":FUNC:WREP:FCUR?") != 16)
+    strlcpy(str, ":FUNC:WREP:FCUR?", 512);
+
+    if(tmc_write(str) != 16)
     {
       line = __LINE__;
       goto GDS_OUT_ERROR;
