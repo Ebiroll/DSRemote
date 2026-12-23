@@ -872,6 +872,14 @@ void UI_Mainwindow::get_device_model(const char *str)
 
   devparms.is_esp32 = 0;
 
+  memset(devparms.la_pin_name, 0, sizeof(devparms.la_pin_name));
+
+  devparms.sys_pins_known = 0;
+
+  devparms.mdep_max = 0;
+
+  memset(devparms.awg, 0, sizeof(devparms.awg));
+
   if(strstr(str, "-S"))  // DS1000Z-S, MSO1000Z-S, DS2000A-S: built-in 2 channel generator
   {
     devparms.awg_channel_cnt = 2;
@@ -2852,11 +2860,7 @@ void UI_Mainwindow::screenUpdate()
 
   scrn_thread->get_params(&devparms);
 
-  if(devparms.la_display && (devparms.labufsz > 0) && srd_decoder->enabled())
-  {
-    srd_decoder->decode(devparms.labuf, devparms.labufsz,
-                        1.0 / sample_interval(&devparms));
-  }
+  run_decoder();
 
   if(devparms.thread_error_stat)
   {

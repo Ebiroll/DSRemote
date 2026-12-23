@@ -71,6 +71,8 @@ class UI_Mainwindow : public QMainWindow
 {
   Q_OBJECT
 
+  friend class UI_la_dialog;
+
 public:
   UI_Mainwindow();
   ~UI_Mainwindow();
@@ -90,10 +92,14 @@ public:
 
   // Non-standard features for the esp32_sigrok Rigol emulation
   SigrokDecoder *srd_decoder;
+  QAction *la_pin_names_act;
   QAction *la_display_act,
           *awg_act;
   QMenu   *esp32menu;
   void save_esp32_settings(void);
+  void run_decoder(void);
+  void slice_analog(int, unsigned int *, int);
+  bool no_recorder(void);
 
   QLabel       *statusLabel;
 
@@ -246,6 +252,8 @@ private slots:
   void toggle_la_display(bool);
   void open_la_dialog();
   void open_awg_dialog();
+  void export_annotations();
+  void toggle_la_pin_names(bool);
   void save_screen_waveform();
   void get_deep_memory_waveform();
   void save_screenshot();

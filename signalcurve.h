@@ -196,6 +196,12 @@ protected:
 
 double sample_interval(const struct device_settings *devparms);
 
+/* name of logic channel n on the screen: "D9" or, when selected by the user, "GPIO22" */
+QString la_name(const struct device_settings *devparms, int n);
+
+/* name for menus and lists: "D9 (GPIO22)" when the pin is known */
+QString la_long_name(const struct device_settings *devparms, int n);
+
 #endif
 
 

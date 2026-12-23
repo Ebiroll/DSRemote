@@ -189,10 +189,28 @@ struct device_settings
 
   int la_display_mask;          // bit n set: show Dn
 
+  char la_pin_name[16][16];     // esp32_sigrok: pin behind Dn, "-" = no pin, empty = unknown
+  char gen_pin_name[2][16];     // esp32_sigrok: pins of the signal generator, empty = unknown or none
+  char ch_pin_name[2][16];      // pins of CH1 and CH2
+  char test_pin_name[2][16];    // pins of the test signals: UART, PWM
+  int mdep_max;                 // esp32_sigrok: largest memory depth, 0 = unknown
+  int sys_pins_known;           // the device reported these pins
+
+  struct {                      // last settings of the signal generator dialog
+    int valid, on, func;
+    double freq, ampl, offs;
+  } awg[2];
+  int awg_keep_test;            // leave the test signals on while the generator is used
+
+  int la_show_pin_names;        // show these names instead of D0-D15
+
   unsigned short *labuf;        // logic analyzer samples, D0 in bit 0
 
   int labufsz;                  // number of samples in labuf
   double la_xorigin;  // time of the first logic sample
+  double dec_xorigin;           // time of the first sample given to the sigrok decoder
+  int dec_threshold_auto;       // CH1/CH2 as decoder input: 1 = halfway between lowest and highest sample
+  double dec_threshold;         // otherwise this voltage
   double wave_interval;         // esp32_sigrok: real time between two samples
 
   int chanbwlimit[MAX_CHNS];    // 20, 250 or 0MHz (off)

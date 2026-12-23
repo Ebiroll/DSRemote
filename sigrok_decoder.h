@@ -33,6 +33,7 @@ struct sigrok_annotation
   int row;           // annotation row of the decoder, 0 = first
   QString text;      // longest text
   QString shorttext; // shortest text
+  QString classname; // description of the annotation class
 };
 
 struct sigrok_channel_info
@@ -72,7 +73,8 @@ public:
   QString error();
   QVector<sigrok_decoder_info> decoders();   // all logic-input decoders
 
-  // Configure: decoder id, channel id -> logic bit (0..15), option id -> value
+  // Configure: decoder id, channel id -> bit in the samples (0..15 = D0..D15,
+  // 16 = CH1, 17 = CH2), option id -> value
   void configure(const QString &id, const QMap<QString, int> &channels,
                  const QMap<QString, QString> &options);
   void disable();
@@ -81,16 +83,32 @@ public:
   QMap<QString, int> channel_map();
   QMap<QString, QString> option_map();
 
-  // Decode one capture: n 16-bit words, D0 in bit 0
-  void decode(const unsigned short *buf, int n, double samplerate);
+  // Bits that are used by the enabled decoder, 0 when disabled
+  unsigned int used_bits();
+
+  // Decode one capture: n 32-bit words, D0 in bit 0, CH1 in bit 16, CH2 in bit 17
+  void decode(const unsigned int *buf, int n, double samplerate);
+
+  // Remove the annotations and tell why nothing is decoded
+  void clear(const QString &reason);
 
   QVector<sigrok_annotation> annotations();
   QStringList row_names();
 
+  // Write annotations as text, one per line, in PulseView's default export
+  // format: "<first sample>-<last sample> <decoder>: <class>: <text>"
+  bool export_text(const QString &path, QVector<sigrok_annotation> list, QString *errstr);
+
+  // Why the decoded data is missing or probably wrong, empty when it looks fine
+  QString hint();
+
 private:
+  QString uart_hint(const unsigned int *buf, int n, double samplerate);
+
   bool init_ok;
   bool is_enabled;
   QString err;
+  QString hint_text;
   QString dec_id;
   QMap<QString, int> chan_map;
   QMap<QString, QString> opt_map;

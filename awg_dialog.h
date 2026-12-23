@@ -30,7 +30,7 @@ public:
 private:
   UI_Mainwindow *mainwindow;
 
-  QCheckBox      *output[2];
+  QCheckBox      *output[2], *testBox;
   QComboBox      *func[2];
   QDoubleSpinBox *freq[2], *ampl[2], *offs[2];
 

@@ -521,7 +521,8 @@ void SignalCurve::drawWidget(QPainter *painter, int curve_w, int curve_h)
 
 /////////////////////////////////// draw the logic analyzer channels ///////////////////////////////
 
-  if(devparms->la_display && (devparms->labufsz > 1))  draw_la(painter, curve_w, curve_h);
+  if((devparms->la_display && (devparms->labufsz > 1)) ||
+     (devparms->is_esp32 && srd && (srd->used_bits() >> 16)))  draw_la(painter, curve_w, curve_h);
 
 /////////////////////////////////// draw the trigger arrows ///////////////////////////////////////////
 
@@ -969,7 +970,7 @@ void SignalCurve::draw_la(QPainter *painter, int curve_w, int curve_h)
   static const QColor ann_col[4] = { QColor(110, 70, 200), QColor(200, 110, 30), QColor(40, 140, 140), QColor(160, 50, 90) };
 
   int lanes[16], nlanes = 0;
-  for(int i=0; i<16; i++)
+  for(int i=0; (i<16) && devparms->la_display && (devparms->labufsz > 1); i++)
   {
     if(devparms->la_display_mask & (1 << i))  lanes[nlanes++] = i;
   }
@@ -989,7 +990,19 @@ void SignalCurve::draw_la(QPainter *painter, int curve_w, int curve_h)
     }
   }
 
-  if(!nlanes && !nrows)  return;
+  QString hint;
+  if(srd && srd->enabled())
+  {
+    unsigned int used = srd->used_bits();
+
+    hint = srd->hint();
+    if(hint.isEmpty() && nrows && (used >> 16) && (used & (used - 1)) && (devparms->triggerstatus != 5))
+    {
+      hint = "Press Stop to decode several lines: while running, CH1, CH2 and D0-D15 can be from different captures";
+    }
+  }
+
+  if(!nlanes && !nrows && hint.isEmpty())  return;
 
   int pitch = 20, ann_h = 18;
   int need = nlanes * pitch + nrows * (ann_h + 2);
@@ -1009,6 +1022,9 @@ void SignalCurve::draw_la(QPainter *painter, int curve_w, int curve_h)
   double x0 = (curve_w / 2.0) - (((devparms->timebaseoffset - devparms->la_xorigin) / devparms->timebasescale) *
               ((double)curve_w / (double)(devparms->hordivisions)));
 
+  double dec_x0 = (curve_w / 2.0) - (((devparms->timebaseoffset - devparms->dec_xorigin) / devparms->timebasescale) *
+                  ((double)curve_w / (double)(devparms->hordivisions)));
+
   painter->setClipping(true);
   painter->setClipRegion(QRegion(0, 0, curve_w, curve_h), Qt::ReplaceClip);
 
@@ -1027,7 +1043,7 @@ void SignalCurve::draw_la(QPainter *painter, int curve_w, int curve_h)
     for(int i=0; i<anns.size(); i++)
     {
       if(anns[i].row != r)  continue;
-      double xs = x0 + anns[i].start * h_step, xe = x0 + anns[i].end * h_step;
+      double xs = dec_x0 + anns[i].start * h_step, xe = dec_x0 + anns[i].end * h_step;
       if((xe < 0) || (xs > curve_w))  continue;
       if(xe - xs < 3)  xe = xs + 3;
       QRectF box(xs, ry, xe - xs, ann_h);
@@ -1048,6 +1064,12 @@ void SignalCurve::draw_la(QPainter *painter, int curve_w, int curve_h)
     }
   }
   y = top + nrows * (ann_h + 2);
+
+  if(!hint.isEmpty())
+  {
+    painter->setPen(QColor(255, 200, 0));
+    painter->drawText(4, top - 6, hint);
+  }
 
   // logic lanes
   int hi_off = 2, lo_off = pitch - 3;
@@ -1074,7 +1096,7 @@ void SignalCurve::draw_la(QPainter *painter, int curve_w, int curve_h)
       }
     }
     painter->setPen(lane_col[l & 1]);
-    painter->drawText(3, ly + lo_off, QString("D%1").arg(bit));
+    painter->drawText(3, ly + lo_off, la_name(devparms, bit));
   }
 
   painter->setFont(font);
@@ -1197,7 +1219,8 @@ void SignalCurve::drawTopLabels(QPainter *painter)
 
   painter->setPen(Qt::gray);
 
-  convert_to_metric_suffix(str, devparms->samplerate, 0, 512);
+  /* esp32_sigrok: rate of the capture on the screen, it doesn't change when zooming */
+  convert_to_metric_suffix(str, devparms->is_esp32 ? (1.0 / sample_interval(devparms)) : devparms->samplerate, 0, 512);
 
   strlcat(str, "Sa/s", 512);
 
@@ -1351,7 +1374,9 @@ void SignalCurve::drawTopLabels(QPainter *painter)
 
   path = QPainterPath();
 
-  path.addRoundedRect(725, 7, 15, 15, 3, 3);
+  int trig_w = 15;
+
+  path.addRoundedRect(725, 7, trig_w, 15, 3, 3);
 
   if(devparms->triggeredgesource <= TRIG_SRC_CHAN4)
   {
@@ -1370,8 +1395,12 @@ void SignalCurve::drawTopLabels(QPainter *painter)
       case TRIG_SRC_ACL:  painter->fillPath(path, QColor(255, 64, 0));
                           strlcpy(str, "AC", 512);
                           break;
-      default:            painter->fillPath(path, Qt::white);
-                          snprintf(str, 512, "D%i", devparms->triggeredgesource - TRIG_SRC_LA_D0);
+      default:            strlcpy(str, la_name(devparms, devparms->triggeredgesource - TRIG_SRC_LA_D0).toLatin1().data(), 512);
+                          trig_w = painter->fontMetrics().horizontalAdvance(str) + 6;
+                          if(trig_w < 15)  trig_w = 15;
+                          path = QPainterPath();
+                          path.addRoundedRect(725, 7, trig_w, 15, 3, 3);
+                          painter->fillPath(path, Qt::white);
                           break;
     }
   }
@@ -1406,7 +1435,7 @@ void SignalCurve::drawTopLabels(QPainter *painter)
 
   painter->setPen(Qt::black);
 
-  painter->drawText(725, 8, 15, 15, Qt::AlignCenter, str);
+  painter->drawText(725, 8, trig_w, 15, Qt::AlignCenter, str);
 }
 
 
@@ -3114,6 +3143,29 @@ int SignalCurve::ascii_decode_control_char(char ch, char *str, int sz)
   }
 
   return strlen(str);
+}
+
+
+QString la_name(const struct device_settings *devparms, int n)
+{
+  if(devparms->la_show_pin_names && devparms->la_pin_name[n][0])
+  {
+    if(!strcmp(devparms->la_pin_name[n], "-"))  return QString("D%1 (no pin)").arg(n);
+
+    return QString(devparms->la_pin_name[n]);
+  }
+
+  return QString("D%1").arg(n);
+}
+
+
+QString la_long_name(const struct device_settings *devparms, int n)
+{
+  if(!devparms->la_pin_name[n][0])  return QString("D%1").arg(n);
+
+  if(!strcmp(devparms->la_pin_name[n], "-"))  return QString("D%1 (no pin)").arg(n);
+
+  return QString("D%1 (%2)").arg(n).arg(devparms->la_pin_name[n]);
 }
 
 

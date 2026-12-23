@@ -16,6 +16,9 @@
 #define UI_LA_DIALOG_H
 
 #include "qt_headers.h"
+#include <QScrollArea>
+#include <QLineEdit>
+#include <QVector>
 #include "sigrok_decoder.h"
 
 class UI_Mainwindow;
@@ -35,7 +38,10 @@ private:
   QCheckBox *chan[16];
   QComboBox *decoderBox;
   QLabel *descLabel;
-  QTableWidget *chanTable, *optTable;
+  QScrollArea *scroll;
+  QLineEdit *thresholdEdit;         // for CH1 and CH2 as input
+  QVector<QComboBox *> chanBoxes;   // same order as the channels of the decoder
+  QVector<QWidget *> optWidgets;    // QComboBox or QLineEdit, same order as the options
 
   void fill_decoder(int idx, bool use_saved);
 

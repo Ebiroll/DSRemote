@@ -32,12 +32,16 @@ UI_awg_dialog::UI_awg_dialog(UI_Mainwindow *parent) : QDialog(parent)
   grid->addWidget(new QLabel("Amplitude"), 4, 0);
   grid->addWidget(new QLabel("Offset"), 5, 0);
 
-  int chans = mainwindow->devparms.awg_channel_cnt;
+  struct device_settings &dp = mainwindow->devparms;
+
+  int chans = dp.awg_channel_cnt;
   if(chans > 2)  chans = 2;
 
   for(int i=0; i<chans; i++)
   {
-    QLabel *hdr = new QLabel(QString("Source %1").arg(i + 1));
+    QString title = QString("Source %1").arg(i + 1);
+    if(dp.sys_pins_known)  title += QString("\n%1 (DAC%2)").arg(dp.gen_pin_name[i]).arg(i + 1);
+    QLabel *hdr = new QLabel(title);
     hdr->setAlignment(Qt::AlignCenter);
     grid->addWidget(hdr, 0, i + 1);
 
@@ -52,14 +56,14 @@ UI_awg_dialog::UI_awg_dialog(UI_Mainwindow *parent) : QDialog(parent)
     grid->addWidget(func[i], 2, i + 1);
 
     freq[i] = new QDoubleSpinBox;
-    freq[i]->setRange(0.1, 25000000.0);
+    freq[i]->setRange(0.1, dp.is_esp32 ? 5000.0 : 25000000.0);
     freq[i]->setDecimals(1);
     freq[i]->setSuffix(" Hz");
     freq[i]->setValue(100.0);
     grid->addWidget(freq[i], 3, i + 1);
 
     ampl[i] = new QDoubleSpinBox;
-    ampl[i]->setRange(0.0, 10.0);
+    ampl[i]->setRange(0.0, dp.is_esp32 ? 3.3 : 10.0);
     ampl[i]->setDecimals(3);
     ampl[i]->setSingleStep(0.1);
     ampl[i]->setSuffix(" Vpp");
@@ -67,16 +71,60 @@ UI_awg_dialog::UI_awg_dialog(UI_Mainwindow *parent) : QDialog(parent)
     grid->addWidget(ampl[i], 4, i + 1);
 
     offs[i] = new QDoubleSpinBox;
-    offs[i]->setRange(-5.0, 5.0);
+    offs[i]->setRange(dp.is_esp32 ? 0.0 : -5.0, dp.is_esp32 ? 3.3 : 5.0);
     offs[i]->setDecimals(3);
     offs[i]->setSingleStep(0.1);
     offs[i]->setSuffix(" V");
     offs[i]->setValue(1.65);
     grid->addWidget(offs[i], 5, i + 1);
+
+    if(dp.awg[i].valid)
+    {
+      output[i]->setChecked(dp.awg[i].on);
+      func[i]->setCurrentIndex(dp.awg[i].func);
+      freq[i]->setValue(dp.awg[i].freq);
+      ampl[i]->setValue(dp.awg[i].ampl);
+      offs[i]->setValue(dp.awg[i].offs);
+    }
   }
 
-  QLabel *note = new QLabel("ESP32-S31: DAC output 0 - 3.3 V, up to a few kHz.\n"
-                            "Source 1 on GPIO4 (left header pin 12), source 2 on GPIO5 (right header pin 12).");
+  testBox = NULL;
+
+  QString text;
+  if(dp.sys_pins_known)
+  {
+    text = QString("Output 0 - 3.3 V, up to 5 kHz. To see it, connect %1 (DAC1) to %2 (CH1).")
+           .arg(dp.gen_pin_name[0], dp.ch_pin_name[0]);
+
+    for(int i=0; i<chans; i++)
+    {
+      for(int d=0; d<16; d++)
+      {
+        if(!strcmp(dp.gen_pin_name[i], dp.la_pin_name[d]))
+        {
+          text += QString("\n%1 is also logic input D%2: remove what is connected to it before you switch on source %3.")
+                  .arg(dp.gen_pin_name[i]).arg(d).arg(i + 1);
+        }
+      }
+    }
+
+    QStringList pins;
+    for(int i=0; i<2; i++)
+    {
+      if(dp.test_pin_name[i][0])  pins << dp.test_pin_name[i];
+    }
+    if(!pins.isEmpty())
+    {
+      testBox = new QCheckBox(QString("Turn off the test signals (%1) while a source is on").arg(pins.join(", ")));
+      testBox->setChecked(!dp.awg_keep_test);
+    }
+  }
+  else if(dp.is_esp32)
+    {
+      text = "This firmware doesn't report the pins of the generator, and may not have one. Update the firmware.";
+    }
+
+  QLabel *note = new QLabel(text);
   note->setWordWrap(true);
 
   QPushButton *applyButton = new QPushButton("Apply");
@@ -89,6 +137,7 @@ UI_awg_dialog::UI_awg_dialog(UI_Mainwindow *parent) : QDialog(parent)
 
   QVBoxLayout *vbox = new QVBoxLayout;
   vbox->addLayout(grid);
+  if(testBox)  vbox->addWidget(testBox);
   vbox->addWidget(note);
   vbox->addLayout(buttons);
   setLayout(vbox);
@@ -100,6 +149,7 @@ UI_awg_dialog::UI_awg_dialog(UI_Mainwindow *parent) : QDialog(parent)
   {
     connect(output[i], SIGNAL(toggled(bool)), this, SLOT(apply()));
   }
+  if(testBox)  connect(testBox, SIGNAL(toggled(bool)), this, SLOT(apply()));
 }
 
 
@@ -112,8 +162,26 @@ void UI_awg_dialog::apply()
   int chans = mainwindow->devparms.awg_channel_cnt;
   if(chans > 2)  chans = 2;
 
+  struct device_settings &dp = mainwindow->devparms;
+
+  if(testBox)
+  {
+    // before the source is switched on, and also back on when no source is used
+    bool any = false;
+    for(int i=0; i<chans; i++)  any |= output[i]->isChecked();
+    dp.awg_keep_test = !testBox->isChecked();
+    mainwindow->set_cue_cmd((any && testBox->isChecked()) ? ":TEST:OUTP OFF" : ":TEST:OUTP ON");
+  }
+
   for(int i=0; i<chans; i++)
   {
+    dp.awg[i].valid = 1;
+    dp.awg[i].on = output[i]->isChecked();
+    dp.awg[i].func = func[i]->currentIndex();
+    dp.awg[i].freq = freq[i]->value();
+    dp.awg[i].ampl = ampl[i]->value();
+    dp.awg[i].offs = offs[i]->value();
+
     snprintf(str, 128, ":SOUR%i:FUNC %s", i + 1, func_cmd[func[i]->currentIndex()]);
     mainwindow->set_cue_cmd(str);
     snprintf(str, 128, ":SOUR%i:FREQ %e", i + 1, freq[i]->value());

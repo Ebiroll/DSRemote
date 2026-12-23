@@ -13,7 +13,8 @@
 
 #include "la_dialog.h"
 #include "mainwindow.h"
-#include <QHeaderView>
+#include <QFormLayout>
+#include <QMessageBox>
 #include <QAbstractItemView>
 #include <QFontMetrics>
 
@@ -39,11 +40,12 @@ UI_la_dialog::UI_la_dialog(UI_Mainwindow *parent) : QDialog(parent)
 
   QGroupBox *chanBox = new QGroupBox("Channels to show");
   QGridLayout *cgrid = new QGridLayout;
+  int columns = mainwindow->devparms.la_pin_name[0][0] ? 4 : 8;  // the names with the pins are longer
   for(int i=0; i<16; i++)
   {
-    chan[i] = new QCheckBox(QString("D%1").arg(i));
+    chan[i] = new QCheckBox(la_long_name(&mainwindow->devparms, i));
     chan[i]->setChecked(mainwindow->devparms.la_display_mask & (1 << i));
-    cgrid->addWidget(chan[i], i / 8, i % 8);
+    cgrid->addWidget(chan[i], i / columns, i % columns);
   }
   chanBox->setLayout(cgrid);
 
@@ -85,20 +87,26 @@ UI_la_dialog::UI_la_dialog(UI_Mainwindow *parent) : QDialog(parent)
     descLabel->setText("Protocol decoding is not available: " + decoder->error());
   }
 
-  chanTable = new QTableWidget(0, 2);
-  chanTable->setHorizontalHeaderLabels(QStringList() << "Decoder channel" << "Logic input");
-  chanTable->horizontalHeader()->setStretchLastSection(true);
-  chanTable->verticalHeader()->hide();
-
-  optTable = new QTableWidget(0, 2);
-  optTable->setHorizontalHeaderLabels(QStringList() << "Option" << "Value");
-  optTable->horizontalHeader()->setStretchLastSection(true);
-  optTable->verticalHeader()->hide();
+  /* Don't use a table with editable cells here: with Qt 6.4 on Wayland (e.g. WSL) clicking
+   * on such a cell ends in an endless recursion in QAbstractItemView::inputMethodEvent().
+   */
+  scroll = new QScrollArea;
+  scroll->setWidgetResizable(true);
 
   dvbox->addWidget(decoderBox);
   dvbox->addWidget(descLabel);
-  dvbox->addWidget(chanTable, 1);
-  dvbox->addWidget(optTable, 1);
+  dvbox->addWidget(scroll, 1);
+
+  thresholdEdit = new QLineEdit;
+  thresholdEdit->setPlaceholderText("automatic: halfway between low and high");
+  if(!mainwindow->devparms.dec_threshold_auto)
+  {
+    thresholdEdit->setText(QString::number(mainwindow->devparms.dec_threshold));
+  }
+  QHBoxLayout *thbox = new QHBoxLayout;
+  thbox->addWidget(new QLabel("Threshold for CH1/CH2 (V):"));
+  thbox->addWidget(thresholdEdit, 1);
+  dvbox->addLayout(thbox);
   decBox->setLayout(dvbox);
 
   QPushButton *okButton = new QPushButton("OK");
@@ -139,8 +147,12 @@ void UI_la_dialog::decoder_changed(int idx)
 
 void UI_la_dialog::fill_decoder(int idx, bool use_saved)
 {
-  chanTable->setRowCount(0);
-  optTable->setRowCount(0);
+  chanBoxes.clear();
+  optWidgets.clear();
+
+  QWidget *form = new QWidget;
+  QVBoxLayout *fvbox = new QVBoxLayout(form);
+  scroll->setWidget(form);  // deletes the previous one
 
   if(idx < 1)
   {
@@ -154,92 +166,144 @@ void UI_la_dialog::fill_decoder(int idx, bool use_saved)
   QMap<QString, int> saved_ch = decoder->channel_map();
   QMap<QString, QString> saved_opt = decoder->option_map();
 
-  chanTable->setRowCount(info.channels.size());
+  QGroupBox *inputBox = new QGroupBox("Inputs");
+  QFormLayout *inputForm = new QFormLayout(inputBox);
   for(int i=0; i<info.channels.size(); i++)
   {
     const sigrok_channel_info &ci = info.channels[i];
-    QTableWidgetItem *item = new QTableWidgetItem(ci.name + (ci.optional ? " (optional)" : ""));
-    item->setData(Qt::UserRole, ci.id);
-    item->setFlags(Qt::ItemIsEnabled);
-    chanTable->setItem(i, 0, item);
 
     QComboBox *box = new QComboBox;
     limit_popup(box);
     box->addItem("-");
-    for(int d=0; d<16; d++)  box->addItem(QString("D%1").arg(d));
-    int sel = ci.optional ? 0 : (i + 1);     // default: required channels on D0, D1, ...
+    for(int d=0; d<16; d++)  box->addItem(la_long_name(&mainwindow->devparms, d));
+    for(int c=0; c<2; c++)
+    {
+      QString name = QString("CH%1").arg(c + 1);
+      if(mainwindow->devparms.ch_pin_name[c][0])  name += QString(" (%1)").arg(mainwindow->devparms.ch_pin_name[c]);
+      box->addItem(name + " analog");
+    }
+    int sel = ci.optional ? 0 : ((i % 16) + 1);     // default: required channels on D0, D1, ...
     if(use_saved && saved_ch.contains(ci.id))  sel = saved_ch.value(ci.id) + 1;
     box->setCurrentIndex(sel);
-    chanTable->setCellWidget(i, 1, box);
-  }
 
-  optTable->setRowCount(info.options.size());
-  for(int i=0; i<info.options.size(); i++)
+    inputForm->addRow(ci.name + (ci.optional ? " (optional)" : ""), box);
+    chanBoxes.append(box);
+  }
+  fvbox->addWidget(inputBox);
+
+  if(info.options.size())
   {
-    const sigrok_option_info &oi = info.options[i];
-    QTableWidgetItem *item = new QTableWidgetItem(oi.desc);
-    item->setData(Qt::UserRole, oi.id);
-    item->setFlags(Qt::ItemIsEnabled);
-    optTable->setItem(i, 0, item);
+    QGroupBox *optionBox = new QGroupBox("Options");
+    QFormLayout *optionForm = new QFormLayout(optionBox);
+    for(int i=0; i<info.options.size(); i++)
+    {
+      const sigrok_option_info &oi = info.options[i];
+      QString val = (use_saved && saved_opt.contains(oi.id)) ? saved_opt.value(oi.id) : oi.def;
+      QWidget *widget;
 
-    QString val = (use_saved && saved_opt.contains(oi.id)) ? saved_opt.value(oi.id) : oi.def;
-    if(oi.values.size())
-    {
-      QComboBox *box = new QComboBox;
-      limit_popup(box);
-      box->addItems(oi.values);
-      box->setCurrentText(val);
-      optTable->setCellWidget(i, 1, box);
+      if(oi.values.size())
+      {
+        QComboBox *box = new QComboBox;
+        limit_popup(box);
+        box->addItems(oi.values);
+        box->setCurrentText(val);
+        widget = box;
+      }
+      else
+      {
+        widget = new QLineEdit(val);
+      }
+
+      optionForm->addRow(oi.desc, widget);
+      optWidgets.append(widget);
     }
-    else
-    {
-      optTable->setItem(i, 1, new QTableWidgetItem(val));
-    }
+    fvbox->addWidget(optionBox);
   }
-  chanTable->resizeColumnToContents(0);
-  optTable->resizeColumnToContents(0);
+
+  fvbox->addStretch(1);
 }
 
 
 void UI_la_dialog::accept_clicked()
 {
+  bool ok = true;
+  QString volt = thresholdEdit->text().trimmed();
+  double threshold = volt.isEmpty() ? 0 : volt.toDouble(&ok);
+  if(!ok)
+  {
+    QMessageBox::warning(this, "Protocol decoder", QString("\"%1\" is not a valid voltage for the threshold").arg(volt));
+    thresholdEdit->setFocus();
+    return;
+  }
+
   int mask = 0;
   for(int i=0; i<16; i++)
   {
     if(chan[i]->isChecked())  mask |= (1 << i);
   }
-  mainwindow->devparms.la_display_mask = mask;
-
   int idx = decoderBox->currentIndex();
   if(idx < 1)
   {
+    mainwindow->devparms.la_display_mask = mask;
     decoder->disable();
   }
   else
   {
+    const sigrok_decoder_info &info = decoders[idx - 1];
+
     QMap<QString, int> chans;
-    for(int i=0; i<chanTable->rowCount(); i++)
+    for(int i=0; i<chanBoxes.size(); i++)
     {
-      QComboBox *box = (QComboBox *)chanTable->cellWidget(i, 1);
-      chans.insert(chanTable->item(i, 0)->data(Qt::UserRole).toString(), box->currentIndex() - 1);
+      chans.insert(info.channels[i].id, chanBoxes[i]->currentIndex() - 1);
     }
+
     QMap<QString, QString> opts;
-    for(int i=0; i<optTable->rowCount(); i++)
+    for(int i=0; i<optWidgets.size(); i++)
     {
-      QString id = optTable->item(i, 0)->data(Qt::UserRole).toString();
-      QComboBox *box = qobject_cast<QComboBox *>(optTable->cellWidget(i, 1));
-      opts.insert(id, box ? box->currentText() : optTable->item(i, 1)->text());
+      const sigrok_option_info &oi = info.options[i];
+      QComboBox *box = qobject_cast<QComboBox *>(optWidgets[i]);
+      QString val = box ? box->currentText() : ((QLineEdit *)optWidgets[i])->text().trimmed();
+
+      ok = true;
+      if(oi.type == 'i')  val.toLongLong(&ok);
+      if(oi.type == 'd')  val.toDouble(&ok);
+      if(!ok)
+      {
+        QMessageBox::warning(this, "Protocol decoder", QString("\"%1\" is not a valid number for: %2").arg(val, oi.desc));
+        optWidgets[i]->setFocus();
+        return;
+      }
+      opts.insert(oi.id, val);
     }
     decoder->configure(decoders[idx - 1].id, chans, opts);
 
+    mainwindow->devparms.la_display_mask = mask;
+
     // the decoded channels are always shown
+    bool digital = false;
     for(auto it = chans.constBegin(); it != chans.constEnd(); ++it)
     {
-      if(it.value() >= 0)  mainwindow->devparms.la_display_mask |= (1 << it.value());
+      if(it.value() < 0)  continue;
+      if(it.value() < 16)
+      {
+        mainwindow->devparms.la_display_mask |= (1 << it.value());
+        digital = true;
+      }
+      else if(!mainwindow->devparms.chandisplay[it.value() - 16])
+      {
+        if(it.value() == 16)  mainwindow->ch1ButtonClicked();
+        else  mainwindow->ch2ButtonClicked();
+      }
     }
-    mainwindow->devparms.la_display = 1;
-    mainwindow->la_display_act->setChecked(true);
+    if(digital)
+    {
+      mainwindow->devparms.la_display = 1;
+      mainwindow->la_display_act->setChecked(true);
+    }
   }
+
+  mainwindow->devparms.dec_threshold_auto = volt.isEmpty();
+  if(!volt.isEmpty())  mainwindow->devparms.dec_threshold = threshold;
 
   mainwindow->save_esp32_settings();
   accept();

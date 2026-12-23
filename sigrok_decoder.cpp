@@ -15,6 +15,10 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
+#include <algorithm>
+#include <QFile>
+#include <QTextStream>
 
 #ifdef HAVE_SIGROKDECODE
 #include <glib.h>
@@ -185,6 +189,7 @@ void SigrokDecoder::configure(const QString &id, const QMap<QString, int> &chann
   is_enabled = init_ok && !id.isEmpty();
   anns.clear();
   rows.clear();
+  hint_text.clear();
 }
 
 
@@ -194,6 +199,7 @@ void SigrokDecoder::disable()
 
   is_enabled = false;
   anns.clear();
+  hint_text.clear();
 }
 
 
@@ -210,6 +216,120 @@ QStringList SigrokDecoder::row_names()
   QMutexLocker lock(&mutex);
 
   return rows;
+}
+
+
+bool SigrokDecoder::export_text(const QString &path, QVector<sigrok_annotation> list, QString *errstr)
+{
+  QString name = dec_id;
+
+#ifdef HAVE_SIGROKDECODE
+  struct srd_decoder *dec = init_ok ? srd_decoder_get_by_id(dec_id.toLatin1().data()) : NULL;
+  if(dec && dec->name)  name = dec->name;
+#endif
+
+  std::stable_sort(list.begin(), list.end(), [](const sigrok_annotation &a, const sigrok_annotation &b)
+                   { return (a.start != b.start) ? (a.start < b.start) : (a.row < b.row); });
+
+  QFile f(path);
+  if(!f.open(QIODevice::WriteOnly | QIODevice::Text))
+  {
+    *errstr = f.errorString();
+    return false;
+  }
+
+  QTextStream out(&f);
+  for(const sigrok_annotation &a : list)
+  {
+    out << a.start << "-" << a.end << " " << name << ": " << a.classname << ": " << a.text << "\n";
+  }
+  out.flush();
+  if(!f.flush() || (f.error() != QFileDevice::NoError))
+  {
+    *errstr = f.errorString();
+    return false;
+  }
+
+  return true;
+}
+
+
+QString SigrokDecoder::hint()
+{
+  QMutexLocker lock(&mutex);
+
+  return hint_text;
+}
+
+
+unsigned int SigrokDecoder::used_bits()
+{
+  QMutexLocker lock(&mutex);
+  unsigned int bits = 0;
+
+  if(!is_enabled)  return 0;
+
+  for(auto it = chan_map.constBegin(); it != chan_map.constEnd(); ++it)
+  {
+    if((it.value() >= 0) && (it.value() < 32))  bits |= (1u << it.value());
+  }
+
+  return bits;
+}
+
+
+void SigrokDecoder::clear(const QString &reason)
+{
+  QMutexLocker lock(&mutex);
+
+  anns.clear();
+  hint_text = reason;
+}
+
+
+QString SigrokDecoder::uart_hint(const unsigned int *buf, int n, double samplerate)
+{
+  static const int std_baud[] = { 300, 600, 1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 57600, 115200 };
+
+  if(!is_enabled || (dec_id != "uart") || (samplerate <= 0))  return QString();
+
+  double baud = opt_map.value("baudrate").toDouble();
+  if(baud <= 0)  return QString();
+
+  // shortest complete pulse on the decoded lines
+  int shortest = 0;
+  for(auto it = chan_map.constBegin(); it != chan_map.constEnd(); ++it)
+  {
+    if((it.value() < 0) || (it.value() > 17))  continue;
+    unsigned int m = 1u << it.value();
+    int last_edge = -1;
+    for(int i=1; i<n; i++)
+    {
+      if(!((buf[i] ^ buf[i - 1]) & m))  continue;
+      if((last_edge >= 0) && (!shortest || ((i - last_edge) < shortest)))  shortest = i - last_edge;
+      last_edge = i;
+    }
+  }
+
+  if(shortest >= 3)  // too coarse to tell otherwise
+  {
+    double est = samplerate / shortest;
+    if((est < baud / 1.6) || (est > baud * 1.6))
+    {
+      for(int b : std_baud)
+      {
+        if(fabs(est - b) < b * 0.2)  { est = b;  break; }
+      }
+      return QString("Decoder is set to %1 baud, but the signal looks like %2 baud").arg(baud).arg(est, 0, 'f', 0);
+    }
+  }
+
+  if(samplerate / baud < 5)
+  {
+    return QString("Only %1 samples per bit: capture with a faster timebase").arg(samplerate / baud, 0, 'f', 1);
+  }
+
+  return QString();
 }
 
 
@@ -244,6 +364,8 @@ void SigrokDecoder::add_annotation(qint64 start, qint64 end, int ann_class, char
   a.start = start;
   a.end = end;
   a.row = row;
+  char **cls = (char **)g_slist_nth_data(dec->annotations, ann_class);
+  if(cls && cls[0])  a.classname = cls[1] ? cls[1] : cls[0];
   if(texts && texts[0])
   {
     a.text = texts[0];
@@ -270,14 +392,17 @@ static void ann_callback(struct srd_proto_data *pdata, void *cb_data)
 #endif
 
 
-void SigrokDecoder::decode(const unsigned short *buf, int n, double samplerate)
+void SigrokDecoder::decode(const unsigned int *buf, int n, double samplerate)
 {
 #ifdef HAVE_SIGROKDECODE
   QMutexLocker lock(&mutex);
 
   anns.clear();
+  hint_text.clear();
 
   if(!is_enabled || (n < 2) || (samplerate <= 0))  return;
+
+  hint_text = uart_hint(buf, n, samplerate);
 
   struct srd_decoder *dec = srd_decoder_get_by_id(dec_id.toLatin1().data());
   if(dec == NULL)  return;
@@ -331,12 +456,12 @@ void SigrokDecoder::decode(const unsigned short *buf, int n, double samplerate)
 
   if(ret == SRD_OK)
   {
-    srd_session_metadata_set(sess, SRD_CONF_SAMPLERATE, g_variant_new_uint64((guint64)samplerate));
+    srd_session_metadata_set(sess, SRD_CONF_SAMPLERATE, g_variant_new_uint64((guint64)llround(samplerate)));
     srd_pd_output_callback_add(sess, SRD_OUTPUT_ANN, ann_callback, this);
 
     if(srd_session_start(sess) == SRD_OK)
     {
-      srd_session_send(sess, 0, n, (const uint8_t *)buf, (uint64_t)n * 2, 2);
+      srd_session_send(sess, 0, n, (const uint8_t *)buf, (uint64_t)n * 4, 4);
     }
   }
 

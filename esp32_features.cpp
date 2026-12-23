@@ -27,13 +27,165 @@ void UI_Mainwindow::toggle_la_display(bool on)
 }
 
 
+void UI_Mainwindow::toggle_la_pin_names(bool on)
+{
+  QSettings settings;
+
+  devparms.la_show_pin_names = on ? 1 : 0;
+
+  settings.setValue("esp32/show_pin_names", devparms.la_show_pin_names);
+
+  if(on && devparms.connected && !devparms.la_pin_name[0][0])
+  {
+    statusLabel->setText("This device doesn't report its pin names, update its firmware");
+  }
+
+  waveForm->update();
+}
+
+
 void UI_Mainwindow::open_la_dialog()
 {
   UI_la_dialog dialog(this);
 
-  dialog.exec();
+  if(dialog.exec() == QDialog::Accepted)  run_decoder();  // also when stopped
 
   waveForm->update();
+}
+
+
+/* the esp32_sigrok firmware has no waveform recorder */
+bool UI_Mainwindow::no_recorder()
+{
+  if(!devparms.is_esp32)  return false;
+
+  statusLabel->setText("Waveform recording is not available on the ESP32");
+
+  return true;
+}
+
+
+/* CH1 or CH2 as a logic signal in bit 16 or 17 of the samples for the decoder */
+void UI_Mainwindow::slice_analog(int chn, unsigned int *buf, int n)
+{
+  const short *wav = devparms.wavebuf[chn];
+  const double lsb = devparms.chanscale[chn] / 25.0;   // volts, sample 0 is the center of the screen
+  int lo = wav[0], hi = wav[0];
+
+  for(int i=1; i<n; i++)
+  {
+    if(wav[i] < lo)  lo = wav[i];
+    if(wav[i] > hi)  hi = wav[i];
+  }
+
+  double level = (lo + hi) / 2.0,
+         hyst = (hi - lo) / 10.0;    // noise on a slow edge must not give extra edges
+
+  if(!devparms.dec_threshold_auto || ((hi - lo) < 10))   // no signal: tell high from low by the voltage
+  {
+    double volt = devparms.dec_threshold_auto ? 1.5 : devparms.dec_threshold;
+
+    level = (volt + devparms.chanoffset[chn]) / lsb;
+  }
+
+  bool high = wav[0] > level;
+
+  for(int i=0; i<n; i++)
+  {
+    if(high ? (wav[i] < (level - hyst)) : (wav[i] > (level + hyst)))  high = !high;
+
+    if(high)  buf[i] |= (1u << (16 + chn));
+  }
+}
+
+
+void UI_Mainwindow::run_decoder()
+{
+  unsigned int used = srd_decoder->used_bits();
+  bool digital = used & 0xffff;
+  int n = -1;
+
+  if(!used || !devparms.is_esp32)  return;
+
+  if(digital)
+  {
+    if(!devparms.la_display)
+    {
+      srd_decoder->clear("");
+      return;
+    }
+
+    n = devparms.labufsz;
+    devparms.dec_xorigin = devparms.la_xorigin;
+  }
+
+  for(int chn=0; chn<2; chn++)
+  {
+    if(!(used & (1u << (16 + chn))))  continue;
+
+    if(!devparms.chandisplay[chn])
+    {
+      srd_decoder->clear(QString("The decoder uses CH%1, but CH%1 is off").arg(chn + 1));
+      return;
+    }
+
+    if(n < 0)  devparms.dec_xorigin = devparms.xorigin[chn];
+    if((n < 0) || (devparms.wavebufsz < n))  n = devparms.wavebufsz;
+  }
+
+  if(n < 2)
+  {
+    srd_decoder->clear("");
+    return;
+  }
+
+  QVector<unsigned int> smpls(n, 0);
+
+  if(digital)
+  {
+    for(int i=0; i<n; i++)  smpls[i] = devparms.labuf[i];
+  }
+
+  for(int chn=0; chn<2; chn++)
+  {
+    if(used & (1u << (16 + chn)))  slice_analog(chn, smpls.data(), n);
+  }
+
+  srd_decoder->decode(smpls.constData(), n, 1.0 / sample_interval(&devparms));
+}
+
+
+void UI_Mainwindow::export_annotations()
+{
+  // take the ones on the screen now, a running capture replaces them
+  QVector<sigrok_annotation> anns = srd_decoder->annotations();
+  double rate = 1.0 / sample_interval(&devparms);
+
+  if(!srd_decoder->enabled() || anns.isEmpty())
+  {
+    QMessageBox::information(this, "Export decoder annotations",
+                             "There is nothing decoded to export.\n"
+                             "Choose a decoder with Math -> Decode.");
+    return;
+  }
+
+  QString path = recent_savedir;
+  if(!path.isEmpty())  path += "/";
+  path = QFileDialog::getSaveFileName(this, "Export decoder annotations",
+                                      path + srd_decoder->decoder_id() + "_annotations.txt",
+                                      "Text files (*.txt);;All files (*)");
+  if(path.isEmpty())  return;
+
+  get_directory_from_path(recent_savedir, path.toLocal8Bit().data(), MAX_PATHLEN);
+
+  QString errstr;
+  if(!srd_decoder->export_text(path, anns, &errstr))
+  {
+    QMessageBox::critical(this, "Export decoder annotations", "Can not write the file: " + errstr);
+    return;
+  }
+
+  statusLabel->setText(QString("Exported %1 annotations, %2 samples/s").arg(anns.size()).arg(rate, 0, 'f', 0));
 }
 
 
@@ -48,6 +200,7 @@ void UI_Mainwindow::open_awg_dialog()
   if(devparms.awg_channel_cnt < 1)
   {
     QMessageBox::information(this, "Signal generator",
+                             devparms.sys_pins_known ? QString("This chip has no DAC, so there is no signal generator.") :
                              QString("The %1 has no signal generator.").arg(devparms.modelname));
     return;
   }
@@ -63,6 +216,9 @@ void UI_Mainwindow::save_esp32_settings()
   QSettings settings;
 
   settings.setValue("esp32/la_mask", devparms.la_display_mask);
+
+  if(devparms.dec_threshold_auto)  settings.remove("esp32/decoder_threshold");
+  else  settings.setValue("esp32/decoder_threshold", devparms.dec_threshold);
 
   settings.remove("esp32_decoder_channels");
   settings.remove("esp32_decoder_options");

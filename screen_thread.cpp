@@ -599,7 +599,17 @@ void screen_thread::run()
 
     if(!params.is_esp32 || strncmp(deviceparms->cmd_cue[params.cmd_cue_idx_out], ":MATH:", 6))
     {
-      tmc_write(deviceparms->cmd_cue[params.cmd_cue_idx_out]);
+      if(params.is_esp32 && (deviceparms->cmd_cue_resp[params.cmd_cue_idx_out] != NULL))
+      {
+        /* It sends nothing for a query it doesn't know, with *OPC? there is always a reply. */
+        snprintf(str, 512, "%s;*OPC?", deviceparms->cmd_cue[params.cmd_cue_idx_out]);
+
+        tmc_write(str);
+      }
+      else
+      {
+        tmc_write(deviceparms->cmd_cue[params.cmd_cue_idx_out]);
+      }
     }
 
     if(deviceparms->cmd_cue_resp[params.cmd_cue_idx_out] != NULL)
@@ -611,6 +621,14 @@ void screen_thread::run()
         printf("Can not read from device.\n");
         line = __LINE__;
         goto OUT_ERROR;
+      }
+
+      if(params.is_esp32)  /* "<reply>;1", or only "1" for an unknown query */
+      {
+        char *sep = strrchr(device->buf, ';');
+
+        if(sep != NULL)  *sep = 0;
+        else  device->buf[0] = 0;
       }
 
       strlcpy(deviceparms->cmd_cue_resp[params.cmd_cue_idx_out], device->buf, 128);

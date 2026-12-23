@@ -73,6 +73,73 @@ void read_settings_thread::set_devparm_ptr(struct device_settings *devp)
 }
 
 
+void read_settings_thread::parse_pins(const char *reply)
+{
+  static const char *keys[6] = { "GEN1=", "GEN2=", "CH1=", "CH2=", "UART=", "PWM=" };
+
+  char *dest[6] = { devparms->gen_pin_name[0], devparms->gen_pin_name[1],
+                    devparms->ch_pin_name[0], devparms->ch_pin_name[1],
+                    devparms->test_pin_name[0], devparms->test_pin_name[1] };
+
+  for(int i=0; i<6; i++)  dest[i][0] = 0;
+
+  const char *sys = strstr(reply, "CH1=");
+
+  devparms->sys_pins_known = (sys != NULL);
+
+  devparms->mdep_max = 0;
+
+  if(sys != NULL)
+  {
+    const char *mdep = strstr(sys, "MDEP=");
+    if(mdep != NULL)  devparms->mdep_max = atoi(mdep + 5);
+
+    for(const char *p=sys; p!=NULL; p=strpbrk(p, ",;"))
+    {
+      if(*p == ';')  break;
+      if(*p == ',')  p++;
+      for(int i=0; i<6; i++)
+      {
+        size_t klen = strlen(keys[i]);
+        if(strncmp(p, keys[i], klen))  continue;
+        size_t len = strcspn(p + klen, ",;");
+        if(len > 15)  len = 15;
+        memcpy(dest[i], p + klen, len);
+        dest[i][len] = 0;
+      }
+    }
+
+    devparms->awg_channel_cnt = devparms->gen_pin_name[1][0] ? 2 : (devparms->gen_pin_name[0][0] ? 1 : 0);
+  }
+
+  char names[16][16];
+
+  memset(devparms->la_pin_name, 0, sizeof(devparms->la_pin_name));
+
+  memset(names, 0, sizeof(names));
+
+  const char *end = strchr(reply, ';');
+  if(end == NULL)  return;  /* only the reply to *OPC? */
+
+  int n = 0, len = 0;
+
+  for(const char *p=reply; p<end; p++)
+  {
+    if(*p == ',')
+    {
+      if(!len || (++n > 15))  return;
+      len = 0;
+    }
+    else if(isgraph((unsigned char)*p) && (len < 15))
+      {
+        names[n][len++] = *p;
+      }
+  }
+
+  if((n == 15) && len)  memcpy(devparms->la_pin_name, names, sizeof(names));
+}
+
+
 void read_settings_thread::run()
 {
   int chn, line=0;
@@ -95,6 +162,28 @@ void read_settings_thread::run()
     rqtp.tv_sec = delay;
 
     while(nanosleep(&rqtp, &rqtp)) {};
+  }
+
+  if(devparms->is_esp32)
+  {
+    /* Firmware that doesn't know a query sends nothing for it. Together with *OPC?
+     * there is always a reply: "GPIO13,GPIO14,...;CH1=GPIO36,...;1" or only "1".
+     */
+    usleep(TMC_GDS_DELAY);
+
+    if(tmc_write(":LA:PINS?;:SYST:PINS?;*OPC?") != 27)
+    {
+      line = __LINE__;
+      goto GDS_OUT_ERROR;
+    }
+
+    if(tmc_read() < 1)
+    {
+      line = __LINE__;
+      goto GDS_OUT_ERROR;
+    }
+
+    parse_pins(device->buf);
   }
 
   for(chn=0; chn<devparms->channel_cnt; chn++)

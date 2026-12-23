@@ -181,9 +181,18 @@ UI_Mainwindow::UI_Mainwindow()
 
   devparms.is_esp32 = 0;
   devparms.la_display = 0;
+  memset(devparms.la_pin_name, 0, sizeof(devparms.la_pin_name));
+  devparms.sys_pins_known = 0;
+  devparms.mdep_max = 0;
+  memset(devparms.awg, 0, sizeof(devparms.awg));
+  devparms.awg_keep_test = 0;
+  devparms.la_show_pin_names = settings.value("esp32/show_pin_names", 0).toInt();
   devparms.la_display_mask = settings.value("esp32/la_mask", 0xC0FF).toInt();
   devparms.labuf = (unsigned short *)calloc(1, WAVFRM_MAX_BUFSZ);
   devparms.labufsz = 0;
+  devparms.dec_xorigin = 0;
+  devparms.dec_threshold_auto = !settings.contains("esp32/decoder_threshold");
+  devparms.dec_threshold = settings.value("esp32/decoder_threshold", 1.5).toDouble();
 
   srd_decoder = new SigrokDecoder;
   if(srd_decoder->available() && settings.contains("esp32/decoder"))
@@ -228,7 +237,12 @@ UI_Mainwindow::UI_Mainwindow()
   la_display_act = esp32menu->addAction("Show logic analyzer D0-D15");
   la_display_act->setCheckable(true);
   connect(la_display_act, SIGNAL(toggled(bool)), this, SLOT(toggle_la_display(bool)));
+  la_pin_names_act = esp32menu->addAction("Show ESP32 pin names");
+  la_pin_names_act->setCheckable(true);
+  la_pin_names_act->setChecked(devparms.la_show_pin_names);
+  connect(la_pin_names_act, SIGNAL(toggled(bool)), this, SLOT(toggle_la_pin_names(bool)));
   esp32menu->addAction("Logic channels && protocol decoder...", this, SLOT(open_la_dialog()));
+  esp32menu->addAction("Export decoder annotations...", this, SLOT(export_annotations()));
   awg_act = esp32menu->addAction("Signal generator...", this, SLOT(open_awg_dialog()));
   menubar->addMenu(esp32menu);
 

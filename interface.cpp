@@ -1087,7 +1087,25 @@ void UI_Mainwindow::acqButtonClicked()
 
   submenumemdepth.setTitle("Mem Depth");
   submenumemdepth.addAction("Auto",  this, SLOT(set_memdepth_auto()));
-  if(devparms.modelserie == 6 || devparms.modelserie == 4)
+  if(devparms.is_esp32)
+  {
+    int sizes[] = { 2048, 4096, 8192, devparms.mdep_max }, prev = 0;
+
+    for(int sz : sizes)
+    {
+      if((sz <= prev) || (sz > (devparms.mdep_max ? devparms.mdep_max : 4096)))  continue;
+
+      prev = sz;
+
+      QAction *act = submenumemdepth.addAction(QString::number(sz), this, [this, sz]() { set_memdepth(sz); });
+      if(devparms.acquirememdepth == sz)
+      {
+        act->setCheckable(true);
+        act->setChecked(true);
+      }
+    }
+  }
+  else if(devparms.modelserie == 6 || devparms.modelserie == 4)
   {
     if(!dual)
     {
@@ -1153,12 +1171,16 @@ void UI_Mainwindow::acqButtonClicked()
         }
       }
   actionList = submenumemdepth.actions();
-  if(devparms.acquirememdepth == 0)
+  if((devparms.acquirememdepth == 0) || (devparms.is_esp32 && (devparms.acquirememdepth == 1400)))
   {
     actionList[0]->setCheckable(true);
     actionList[0]->setChecked(true);
   }
-  if(devparms.modelserie != 1)
+  if(devparms.is_esp32)
+  {
+    /* already done */
+  }
+  else if(devparms.modelserie != 1)
   {
     if((devparms.acquirememdepth == 14000) || (devparms.acquirememdepth == 7000))
     {
@@ -1244,7 +1266,7 @@ void UI_Mainwindow::set_memdepth(int mdepth)
   {
     statusLabel->setText("Memory depth: auto");
 
-    set_cue_cmd(":ACQ:MDEP AUTO");
+    set_cue_cmd(devparms.is_esp32 ? ":ACQ:MDEP 1400" : ":ACQ:MDEP AUTO");
 
     devparms.timebaseoffset = 0;
 
@@ -1511,7 +1533,7 @@ void UI_Mainwindow::saveButtonClicked()
   save_menu = menu.addMenu("Save screenshot");
   menu.addAction("Factory",               this, SLOT(set_to_factory()));
 
-  save_menu->addAction("from scope",       this, SLOT(save_screenshot()));
+  if(!devparms.is_esp32)  save_menu->addAction("from scope", this, SLOT(save_screenshot()));
   save_menu->addAction("from application", this, SLOT(save_app_screenshot()));
 
   menu.exec(saveButton->mapToGlobal(QPoint(0,0)));
@@ -1855,12 +1877,16 @@ void UI_Mainwindow::utilButtonClicked()
 
 void UI_Mainwindow::show_playback_window()
 {
+  if(no_recorder())  return;
+
   UI_playback_window w(this);
 }
 
 
 void UI_Mainwindow::playpauseButtonClicked()
 {
+  if(no_recorder())  return;
+
   if(devparms.func_wrec_enable == 0)  return;
 
   if(devparms.func_wrec_operate)  return;
@@ -1897,6 +1923,8 @@ void UI_Mainwindow::playpauseButtonClicked()
 
 void UI_Mainwindow::stopButtonClicked()
 {
+  if(no_recorder())  return;
+
   if(devparms.func_wrec_enable == 0)  return;
 
   if(devparms.func_wrec_operate)
@@ -1917,6 +1945,8 @@ void UI_Mainwindow::stopButtonClicked()
 
 void UI_Mainwindow::recordButtonClicked()
 {
+  if(no_recorder())  return;
+
   if(devparms.func_wrec_enable == 0)  return;
 
   if(devparms.func_wplay_operate)  return;
@@ -3749,22 +3779,22 @@ void UI_Mainwindow::trigMenuButtonClicked()
   submenusource.addAction("AC Line", this, SLOT(trigger_source_acl()));
   if(devparms.la_channel_cnt == 16)
   {
-    submenusource.addAction("D0", this, SLOT(trigger_source_la_d0()));
-    submenusource.addAction("D1", this, SLOT(trigger_source_la_d1()));
-    submenusource.addAction("D2", this, SLOT(trigger_source_la_d2()));
-    submenusource.addAction("D3", this, SLOT(trigger_source_la_d3()));
-    submenusource.addAction("D4", this, SLOT(trigger_source_la_d4()));
-    submenusource.addAction("D5", this, SLOT(trigger_source_la_d5()));
-    submenusource.addAction("D6", this, SLOT(trigger_source_la_d6()));
-    submenusource.addAction("D7", this, SLOT(trigger_source_la_d7()));
-    submenusource.addAction("D8", this, SLOT(trigger_source_la_d8()));
-    submenusource.addAction("D9", this, SLOT(trigger_source_la_d9()));
-    submenusource.addAction("D10", this, SLOT(trigger_source_la_d10()));
-    submenusource.addAction("D11", this, SLOT(trigger_source_la_d11()));
-    submenusource.addAction("D12", this, SLOT(trigger_source_la_d12()));
-    submenusource.addAction("D13", this, SLOT(trigger_source_la_d13()));
-    submenusource.addAction("D14", this, SLOT(trigger_source_la_d14()));
-    submenusource.addAction("D15", this, SLOT(trigger_source_la_d15()));
+    submenusource.addAction(la_long_name(&devparms, 0), this, SLOT(trigger_source_la_d0()));
+    submenusource.addAction(la_long_name(&devparms, 1), this, SLOT(trigger_source_la_d1()));
+    submenusource.addAction(la_long_name(&devparms, 2), this, SLOT(trigger_source_la_d2()));
+    submenusource.addAction(la_long_name(&devparms, 3), this, SLOT(trigger_source_la_d3()));
+    submenusource.addAction(la_long_name(&devparms, 4), this, SLOT(trigger_source_la_d4()));
+    submenusource.addAction(la_long_name(&devparms, 5), this, SLOT(trigger_source_la_d5()));
+    submenusource.addAction(la_long_name(&devparms, 6), this, SLOT(trigger_source_la_d6()));
+    submenusource.addAction(la_long_name(&devparms, 7), this, SLOT(trigger_source_la_d7()));
+    submenusource.addAction(la_long_name(&devparms, 8), this, SLOT(trigger_source_la_d8()));
+    submenusource.addAction(la_long_name(&devparms, 9), this, SLOT(trigger_source_la_d9()));
+    submenusource.addAction(la_long_name(&devparms, 10), this, SLOT(trigger_source_la_d10()));
+    submenusource.addAction(la_long_name(&devparms, 11), this, SLOT(trigger_source_la_d11()));
+    submenusource.addAction(la_long_name(&devparms, 12), this, SLOT(trigger_source_la_d12()));
+    submenusource.addAction(la_long_name(&devparms, 13), this, SLOT(trigger_source_la_d13()));
+    submenusource.addAction(la_long_name(&devparms, 14), this, SLOT(trigger_source_la_d14()));
+    submenusource.addAction(la_long_name(&devparms, 15), this, SLOT(trigger_source_la_d15()));
   }
   actionList = submenusource.actions();
   if(devparms.modelserie == 6 || devparms.modelserie == 4)
@@ -4024,8 +4054,7 @@ void UI_Mainwindow::trigger_source_la(int src)
 
   devparms.triggeredgesource = TRIG_SRC_LA_D0 + src;
 
-  snprintf(str, 256, "Trigger source D%i", src);
-  statusLabel->setText(str);
+  statusLabel->setText("Trigger source " + la_long_name(&devparms, src));
 
   snprintf(str, 256, ":TRIG:EDG:SOUR D%i", src);
   set_cue_cmd(str);
@@ -4864,6 +4893,13 @@ void UI_Mainwindow::set_fft_voffset()
 
 void UI_Mainwindow::show_decode_window()
 {
+  if(devparms.is_esp32)  // can't decode by itself, sigrok does it on the PC
+  {
+    open_la_dialog();
+
+    return;
+  }
+
   UI_decoder_window w(this);
 }
 

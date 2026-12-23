@@ -81,6 +81,31 @@ a bug in the scopes' firmware that Rigol does not want to fix.)
  and the file notes.txt.
 
 
+ESP32 oscilloscope and logic analyzer (this fork)
+-------------------------------------------------
+
+This fork also works with an ESP32, ESP32-S3 or ESP32-S31 that runs the firmware from
+https://github.com/Ebiroll/esp32_sigrok (pictures and pin tables are in its README).
+Connect to it over LAN. It adds:
+
+* ESP32 menu: logic inputs D0-D15 with their pin names, protocol decoder, export of the
+  decoded data as text, signal generator.
+* Protocol decoding on the PC with sigrok's decoders (UART, I2C, SPI, CAN, ...) of
+  D0-D15, CH1 and CH2. With an ESP32, Math -> Decode opens the same window.
+* Drag with the middle mouse button to pan, scroll wheel over the waveform to change
+  the time scale.
+
+The protocol decoders need libsigrokdecode when building, and its decoders when running:
+
+sudo apt install qt6-base-dev libsigrokdecode-dev pkg-config
+qmake6
+make -j8
+./dsremote
+
+If libsigrokdecode is installed somewhere else, add its pkgconfig directory to
+PKG_CONFIG_PATH before running qmake6, and set SIGROKDECODE_DIR to its decoders directory.
+
+
 Supported devices
 ---------------
 

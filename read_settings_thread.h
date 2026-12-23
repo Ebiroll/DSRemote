@@ -69,6 +69,7 @@ private:
   int err_num, delay;
 
   void run();
+  void parse_pins(const char *);
 };
 
 
