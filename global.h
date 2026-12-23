@@ -183,6 +183,7 @@ struct device_settings
   int la_channel_cnt;           // Device has 0 or 16 logic analyzer channels
 
   int awg_channel_cnt;          // Device has 0 or 2 signal generator outputs (:SOURce<n>)
+  int is_esp32;                 // 1: esp32_sigrok emulation: no :MATH commands, a stopped capture is not resampled
 
   int la_display;               // show the logic analyzer channels (non-standard ":WAV:SOUR DIG")
 
@@ -191,6 +192,8 @@ struct device_settings
   unsigned short *labuf;        // logic analyzer samples, D0 in bit 0
 
   int labufsz;                  // number of samples in labuf
+  double la_xorigin;  // time of the first logic sample
+  double wave_interval;         // esp32_sigrok: real time between two samples
 
   int chanbwlimit[MAX_CHNS];    // 20, 250 or 0MHz (off)
   int chancoupling[MAX_CHNS];   // 0=GND, 1=DC, 2=AC

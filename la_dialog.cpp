@@ -14,7 +14,19 @@
 #include "la_dialog.h"
 #include "mainwindow.h"
 #include <QHeaderView>
+#include <QAbstractItemView>
 #include <QFontMetrics>
+
+
+/* Let the list of a combobox scroll instead of opening over the full height of the
+ * screen, some desktops (e.g. WSL) can't show or scroll a list that is too high.
+ */
+static void limit_popup(QComboBox *box)
+{
+  box->setStyleSheet("QComboBox { combobox-popup: 0; }");
+  box->setMaxVisibleItems(12);
+  box->view()->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+}
 
 
 UI_la_dialog::UI_la_dialog(UI_Mainwindow *parent) : QDialog(parent)
@@ -40,12 +52,28 @@ UI_la_dialog::UI_la_dialog(UI_Mainwindow *parent) : QDialog(parent)
 
   decoderBox = new QComboBox;
   decoderBox->addItem("None");
+  limit_popup(decoderBox);
   descLabel = new QLabel;
   descLabel->setWordWrap(true);
 
   if(decoder->available())
   {
     decoders = decoder->decoders();
+
+    // most used decoders first
+    int pos = 0;
+    for(const char *id : {"uart", "i2c", "spi", "can", "pwm", "onewire_link"})
+    {
+      for(int i=pos; i<decoders.size(); i++)
+      {
+        if(decoders[i].id == id)
+        {
+          decoders.move(i, pos++);
+          break;
+        }
+      }
+    }
+
     for(int i=0; i<decoders.size(); i++)
     {
       decoderBox->addItem(decoders[i].id + "  -  " + decoders[i].longname);
@@ -136,6 +164,7 @@ void UI_la_dialog::fill_decoder(int idx, bool use_saved)
     chanTable->setItem(i, 0, item);
 
     QComboBox *box = new QComboBox;
+    limit_popup(box);
     box->addItem("-");
     for(int d=0; d<16; d++)  box->addItem(QString("D%1").arg(d));
     int sel = ci.optional ? 0 : (i + 1);     // default: required channels on D0, D1, ...
@@ -157,6 +186,7 @@ void UI_la_dialog::fill_decoder(int idx, bool use_saved)
     if(oi.values.size())
     {
       QComboBox *box = new QComboBox;
+      limit_popup(box);
       box->addItems(oi.values);
       box->setCurrentText(val);
       optTable->setCellWidget(i, 1, box);

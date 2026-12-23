@@ -397,6 +397,11 @@ int tmclan_read(struct tmcdev *tmc_device)
       return -2;
     }
 
+    if(n < 1)  /* error, or connection closed by the device */
+    {
+      return -1;
+    }
+
     size += n;
 
     if(hdr_type_block)

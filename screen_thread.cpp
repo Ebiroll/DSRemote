@@ -39,7 +39,79 @@ void screen_thread::set_device(struct tmcdev *tmdev)
   params.cmd_cue_idx_out = 0;
   params.connected = 0;
 
+  invalidate_timing();
+
   device = tmdev;
+}
+
+
+/* call this when the timebase of the device was changed without using the command cue */
+void screen_thread::invalidate_timing()
+{
+  params.tb_valid = 0;
+  params.held = 0;
+  params.hold_wait = 0;
+  params.wave_interval = 0;
+}
+
+
+/* esp32_sigrok sends the samples as they were captured, also when the timebase or the
+ * offset was changed after the acquisition was stopped. Find out what the time between
+ * two samples is and, when stopped, keep the timing of the capture.
+ * returns 0 on success
+ */
+int screen_thread::update_timing(double xorigin, int samples)
+{
+  double nominal, interval, pre;
+
+  if(!params.tb_valid)
+  {
+    if(tmc_write(":TIM:SCAL?") != 10)  return -1;
+    if(tmc_read() < 1)  return -1;
+    params.tb_scale = atof(device->buf);
+
+    if(tmc_write(":TIM:OFFS?") != 10)  return -1;
+    if(tmc_read() < 1)  return -1;
+    params.tb_offset = atof(device->buf);
+
+    params.tb_valid = 1;
+  }
+
+  if(params.triggerstatus != 5)  params.held = 0;
+
+  if(!params.held)
+  {
+    nominal = params.tb_scale / 100.0;
+
+    /* the middle sample is at the offset */
+    interval = (params.tb_offset - xorigin) / (samples / 2);
+
+    pre = (interval > 0) ? (-xorigin / interval) : 0;  /* samples before the trigger */
+
+    if((pre < 0.5) || (pre > (samples - 1.5)) ||      /* trigger is outside the capture */
+       (fabs(interval - nominal) < (nominal * 0.01)))
+    {
+      interval = nominal;
+    }
+
+    params.wave_interval = interval;
+    params.held_xorigin = xorigin;
+
+    if(params.hold_wait > 0)
+    {
+      params.hold_wait--;
+    }
+    else if(params.triggerstatus == 5)
+      {
+        params.held = 1;
+      }
+  }
+
+  for(int i=0; i<MAX_CHNS; i++)  params.xorigin[i] = params.held_xorigin;
+
+  params.la_xorigin = params.held_xorigin;
+
+  return 0;
 }
 
 
@@ -59,6 +131,8 @@ screen_thread::screen_thread()
   params.labuf = (unsigned short *)malloc(WAVFRM_MAX_BUFSZ);
   params.labufsz = 0;
   params.la_display = 0;
+  params.la_xorigin = 0;
+  params.is_esp32 = 0;
 
   params.cmd_cue_idx_in = 0;
   params.cmd_cue_idx_out = 0;
@@ -104,6 +178,7 @@ void screen_thread::set_params(struct device_settings *dev_parms)
   params.k_cfg = deviceparms->k_cfg;
   params.kiss_fftbuf = deviceparms->kiss_fftbuf;
   params.current_screen_sf = deviceparms->current_screen_sf;
+  params.is_esp32 = deviceparms->is_esp32;
   params.debug_str[0] = 0;
   params.func_wrec_enable = deviceparms->func_wrec_enable;
   params.func_wrec_operate = deviceparms->func_wrec_operate;
@@ -126,6 +201,8 @@ void screen_thread::get_params(struct device_settings *dev_parms)
   dev_parms->counterfreq = params.counterfreq;
   dev_parms->wavebufsz = params.wavebufsz;
   dev_parms->labufsz = params.la_display ? params.labufsz : 0;
+  dev_parms->la_xorigin = params.la_xorigin;
+  dev_parms->wave_interval = params.wave_interval;
   if(dev_parms->labufsz > 0)
   {
     memcpy(dev_parms->labuf, params.labuf, params.labufsz * sizeof(unsigned short));
@@ -486,9 +563,44 @@ void screen_thread::run()
 
   while(params.cmd_cue_idx_out != params.cmd_cue_idx_in)
   {
+    if(params.is_esp32)
+    {
+      const char *cmd = deviceparms->cmd_cue[params.cmd_cue_idx_out];
+
+      if((!strncmp(cmd, ":TIM:SCAL ", 10)) || (!strncmp(cmd, ":TIM:OFFS ", 10)))
+      {
+        params.tb_valid = 0;
+
+        /* skip it when a newer value is waiting (mousewheel) */
+        for(i=(params.cmd_cue_idx_out + 1) % TMC_CMD_CUE_SZ; i!=params.cmd_cue_idx_in; i=(i + 1) % TMC_CMD_CUE_SZ)
+        {
+          if(!strncmp(cmd, deviceparms->cmd_cue[i], 10))  break;
+        }
+
+        if(i != params.cmd_cue_idx_in)
+        {
+          params.cmd_cue_idx_out++;
+
+          params.cmd_cue_idx_out %= TMC_CMD_CUE_SZ;
+
+          continue;
+        }
+      }
+
+      if((!strncmp(cmd, ":RUN", 4)) || (!strncmp(cmd, ":SING", 5)) || (!strncmp(cmd, ":TFOR", 5)))
+      {
+        params.held = 0;
+
+        params.hold_wait = 5;  /* a new capture is coming */
+      }
+    }
+
     usleep(TMC_GDS_DELAY);
 
-    tmc_write(deviceparms->cmd_cue[params.cmd_cue_idx_out]);
+    if(!params.is_esp32 || strncmp(deviceparms->cmd_cue[params.cmd_cue_idx_out], ":MATH:", 6))
+    {
+      tmc_write(deviceparms->cmd_cue[params.cmd_cue_idx_out]);
+    }
 
     if(deviceparms->cmd_cue_resp[params.cmd_cue_idx_out] != NULL)
     {
@@ -569,7 +681,32 @@ void screen_thread::run()
         params.job = TMC_THRD_JOB_TIMDELAY;
       }
 
-    if(params.math_fft)
+    if(params.math_fft && params.is_esp32)
+    {
+      /* show 0 Hz at the left border up to 0.6 x samplerate at the right border */
+      double fft_sf = 0;
+
+      if(!strncmp(deviceparms->cmd_cue[params.cmd_cue_idx_out], ":TIM:SCAL ", 10))
+      {
+        double tscale = atof(deviceparms->cmd_cue[params.cmd_cue_idx_out] + 10);
+
+        if(tscale > 0)  fft_sf = 100.0 / tscale;
+      }
+      else if(!strncmp(deviceparms->cmd_cue[params.cmd_cue_idx_out], ":MATH:OPER FFT", 14))
+        {
+          fft_sf = params.current_screen_sf;
+        }
+
+      if(fft_sf > 0)
+      {
+        params.math_fft_hscale = fft_sf / 20.0;
+
+        params.math_fft_hcenter = params.math_fft_hscale * 6.0;
+
+        params.job = TMC_THRD_JOB_FFTHZDIV;
+      }
+    }
+    else if(params.math_fft)
     {
       if((!strncmp(deviceparms->cmd_cue[params.cmd_cue_idx_out], ":TIM:SCAL ", 10)) ||
          (!strncmp(deviceparms->cmd_cue[params.cmd_cue_idx_out], ":MATH:OPER FFT", 14)) ||
@@ -815,7 +952,7 @@ void screen_thread::run()
         params.wavebuf[i][j] = (int)(((unsigned char *)device->buf)[j]) - 127;
       }
 
-      if((n == (params.fftbufsz * 2)) && (params.math_fft == 1) && (i == params.math_fft_src))
+      if((n >= (params.fftbufsz * 2)) && (params.math_fft == 1) && (i == params.math_fft_src))
       {
         if(params.modelserie == 6)
         {
@@ -828,9 +965,10 @@ void screen_thread::run()
 
         binsz = (double)params.current_screen_sf / (params.fftbufsz * 2.0);
 
-        for(j=0; j<n; j++)
+        /* use the middle part when there are more samples than needed */
+        for(j=0, k=(n - (params.fftbufsz * 2)) / 2; j<(params.fftbufsz * 2); j++)
         {
-          params.fftbuf_in[j] = params.wavebuf[i][j] * y_incr;
+          params.fftbuf_in[j] = params.wavebuf[i][j + k] * y_incr;
         }
 
         kiss_fftr(params.k_cfg, params.fftbuf_in, params.kiss_fftbuf);
@@ -881,6 +1019,20 @@ void screen_thread::run()
         goto OUT_ERROR;
       }
 
+      if(tmc_write(":WAV:XOR?") != 9)
+      {
+        line = __LINE__;
+        goto OUT_ERROR;
+      }
+
+      if(tmc_read() < 1)
+      {
+        line = __LINE__;
+        goto OUT_ERROR;
+      }
+
+      params.la_xorigin = atof(device->buf);
+
       if(tmc_write(":WAV:DATA?") != 10)
       {
         line = __LINE__;
@@ -906,6 +1058,25 @@ void screen_thread::run()
       params.labufsz = n / 2;
 
       n = n_analog;
+    }
+
+    if(params.is_esp32)
+    {
+      int la_smpls = params.la_display ? params.labufsz : 0;
+
+      for(i=0; i<(MAX_CHNS - 1); i++)
+      {
+        if(params.chandisplay[i])  break;
+      }
+
+      if((la_smpls > 32) || (n > 32))
+      {
+        if(update_timing((la_smpls > 32) ? params.la_xorigin : params.xorigin[i], (la_smpls > 32) ? la_smpls : n))
+        {
+          line = __LINE__;
+          goto OUT_ERROR;
+        }
+      }
     }
 
     params.wavebufsz = n;

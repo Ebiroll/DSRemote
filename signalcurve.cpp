@@ -104,6 +104,10 @@ SignalCurve::SignalCurve(QWidget *w_parent) : QWidget(w_parent)
 
   trig_pos_arrow_pos = 100;
 
+  pan_active = 0;
+
+  wheel_delta = 0;
+
   use_move_events = 0;
 
   updates_enabled = true;
@@ -463,6 +467,9 @@ void SignalCurve::drawWidget(QPainter *painter, int curve_w, int curve_h)
       {
         continue;
       }
+
+      h_step = (sample_interval(devparms) / devparms->timebasescale) *
+               ((double)curve_w / (double)(devparms->hordivisions));
 
       w_trace_offset = (curve_w / 2.0) - (((devparms->timebaseoffset - devparms->xorigin[chn]) / devparms->timebasescale) * ((double)curve_w / (double)(devparms->hordivisions)));
 
@@ -847,7 +854,7 @@ void SignalCurve::drawFFT(QPainter *painter, int curve_h_b, int curve_w_b)
     }
     else
     {
-      h_step *= (100.0 / devparms->timebasescale) / devparms->math_fft_hscale;
+      h_step *= (1.0 / sample_interval(devparms)) / devparms->math_fft_hscale;
     }
 
     if(devparms->modelserie != 1)
@@ -997,8 +1004,9 @@ void SignalCurve::draw_la(QPainter *painter, int curve_w, int curve_h)
   }
   int top = curve_h - need - 4;
 
-  double h_step = (double)curve_w / (devparms->hordivisions * 100);
-  double x0 = (curve_w / 2.0) - (((devparms->timebaseoffset - devparms->xorigin[0]) / devparms->timebasescale) *
+  double h_step = (sample_interval(devparms) / devparms->timebasescale) *
+                  ((double)curve_w / (double)(devparms->hordivisions));
+  double x0 = (curve_w / 2.0) - (((devparms->timebaseoffset - devparms->la_xorigin) / devparms->timebasescale) *
               ((double)curve_w / (double)(devparms->hordivisions)));
 
   painter->setClipping(true);
@@ -1843,6 +1851,19 @@ void SignalCurve::mousePressEvent(QMouseEvent *press_event)
     return;
   }
 
+  if((press_event->button() == Qt::MiddleButton) && (!use_move_events) && (!devparms->timebasedelayenable) &&
+     (m_x >= 0) && (m_x < w) && (m_y >= 0) && (m_y < h))
+  {
+    pan_active = 1;
+    pan_start_x = m_x;
+    pan_start_offset = devparms->timebaseoffset;
+    setCursor(Qt::ClosedHandCursor);
+
+    return;
+  }
+
+  if(pan_active)  return;
+
 //  printf("m_x: %i   m_y: %i   trig_pos_arrow_pos: %i\n",m_x, m_y, trig_pos_arrow_pos);
 
   if(press_event->button() == Qt::LeftButton)
@@ -1954,6 +1975,26 @@ void SignalCurve::mouseReleaseEvent(QMouseEvent *release_event)
   mouse_x = release_event->position().x() - bordersize;
   mouse_y = release_event->position().y() - bordersize;
 #endif
+  if(pan_active)
+  {
+    if(release_event->button() != Qt::MiddleButton)  return;
+
+    pan_active = 0;
+
+    unsetCursor();
+
+    if((devparms != NULL) && devparms->connected)
+    {
+      pan_to(mouse_x);
+
+      if(dblcmp(devparms->timebaseoffset, pan_start_offset))  send_timebase_offset();
+    }
+
+    update();
+
+    return;
+  }
+
   if(devparms == NULL)
   {
     return;
@@ -2209,6 +2250,17 @@ void SignalCurve::mouseMoveEvent(QMouseEvent *move_event)
   int chn, h_fft, a_pos;
 
   double dtmp;
+
+  if(pan_active)
+  {
+    if((devparms == NULL) || (!devparms->connected))  return;
+#if QT_VERSION < 0x060000
+    if(pan_to(move_event->x() - bordersize))  update();
+#else
+    if(pan_to(move_event->position().x() - bordersize))  update();
+#endif
+    return;
+  }
 
   if(!use_move_events)
   {
@@ -3065,13 +3117,100 @@ int SignalCurve::ascii_decode_control_char(char ch, char *str, int sz)
 }
 
 
+/* Time between two samples of the screen data. */
+double sample_interval(const struct device_settings *devparms)
+{
+  if(devparms->is_esp32 && (devparms->wave_interval > 0))  return devparms->wave_interval;
+
+  return devparms->timebasescale / 100.0;
+}
 
 
+/* middle mousebutton: move the waveform, returns 1 when the position has changed */
+int SignalCurve::pan_to(int m_x)
+{
+  double step = devparms->timebasescale / 50.0,
+         offset = pan_start_offset - ((m_x - pan_start_x) * devparms->timebasescale * devparms->hordivisions / w);
+
+  offset = (nearbyint(offset / step) * step) + 0.0;  /* + 0.0: no negative zero */
+
+  if(!dblcmp(offset, devparms->timebaseoffset))  return 0;
+
+  devparms->timebaseoffset = offset;
+
+  return 1;
+}
 
 
+void SignalCurve::send_timebase_offset()
+{
+  char str[512];
+
+  strlcpy(str, "Horizontal position: ", 512);
+
+  convert_to_metric_suffix(str + strlen(str), devparms->timebaseoffset, 2, 512 - strlen(str));
+
+  strlcat(str, "s", 512);
+
+  mainwindow->statusLabel->setText(str);
+
+  snprintf(str, 512, ":TIM:OFFS %e", devparms->timebaseoffset);
+
+  mainwindow->set_cue_cmd(str);
+}
 
 
+/* mousewheel: change the timebase */
+void SignalCurve::wheelEvent(QWheelEvent *wheel_event)
+{
+  double old_scale, pos, offset, step;
 
+  wheel_event->accept();
 
+  if(devparms == NULL)  return;
 
+  if((!devparms->connected) || pan_active || use_move_events)  return;
 
+  wheel_delta += wheel_event->angleDelta().y();
+
+  if(abs(wheel_delta) < 120)  return;
+
+  int zoom_in = (wheel_delta > 0);
+
+  wheel_delta = 0;
+
+  w = width() - (2 * bordersize);
+
+  old_scale = devparms->timebasescale;
+
+  if(zoom_in)
+  {
+    QMetaObject::invokeMethod(mainwindow, "zoom_in");
+  }
+  else
+  {
+    QMetaObject::invokeMethod(mainwindow, "zoom_out");
+  }
+
+  /* a stopped capture: keep the point under the mousepointer at its place */
+  if(devparms->is_esp32 && (devparms->triggerstatus == 5) && (devparms->timebasescale != old_scale) && (w > 0))
+  {
+#if QT_VERSION < 0x050E00
+    pos = (double)(wheel_event->pos().x() - bordersize) / w;
+#else
+    pos = (double)(wheel_event->position().x() - bordersize) / w;
+#endif
+    if(pos < 0)  pos = 0;
+    if(pos > 1)  pos = 1;
+
+    offset = devparms->timebaseoffset + ((pos - 0.5) * devparms->hordivisions * (old_scale - devparms->timebasescale));
+
+    step = devparms->timebasescale / 50.0;
+
+    devparms->timebaseoffset = (nearbyint(offset / step) * step) + 0.0;
+
+    send_timebase_offset();
+  }
+
+  update();
+}

@@ -178,6 +178,8 @@ UI_Mainwindow::UI_Mainwindow()
   strlcpy(devparms.modelname, "-----", 128);
 
   devparms.awg_channel_cnt = 0;
+
+  devparms.is_esp32 = 0;
   devparms.la_display = 0;
   devparms.la_display_mask = settings.value("esp32/la_mask", 0xC0FF).toInt();
   devparms.labuf = (unsigned short *)calloc(1, WAVFRM_MAX_BUFSZ);

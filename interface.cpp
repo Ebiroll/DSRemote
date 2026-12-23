@@ -3412,6 +3412,8 @@ void UI_Mainwindow::autoButtonClicked()
 
   statusLabel->setText("Auto settings");
 
+  scrn_thread->invalidate_timing();
+
   tmc_write(":AUT");
 
   get_device_settings(12);
@@ -3808,18 +3810,21 @@ void UI_Mainwindow::trigMenuButtonClicked()
       }
     }
 
-    if(devparms.triggeredgesource == 6)
+    // "AC Line" is the last entry before the optional 16 digital channels
+    int la_first = actionList.size() - ((devparms.la_channel_cnt == 16) ? 16 : 0);
+
+    if(devparms.triggeredgesource == TRIG_SRC_ACL)
     {
-      actionList[4]->setCheckable(true);
-      actionList[4]->setChecked(true);
+      actionList[la_first - 1]->setCheckable(true);
+      actionList[la_first - 1]->setChecked(true);
     }
 
     if(devparms.la_channel_cnt > 0)
     {
       if(devparms.triggeredgesource >= TRIG_SRC_LA_D0)
       {
-        actionList[devparms.triggeredgesource - 2]->setCheckable(true);
-        actionList[devparms.triggeredgesource - 2]->setChecked(true);
+        actionList[la_first + devparms.triggeredgesource - TRIG_SRC_LA_D0]->setCheckable(true);
+        actionList[la_first + devparms.triggeredgesource - TRIG_SRC_LA_D0]->setChecked(true);
       }
     }
   }

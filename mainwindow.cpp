@@ -870,6 +870,8 @@ void UI_Mainwindow::get_device_model(const char *str)
 
   devparms.awg_channel_cnt = 0;
 
+  devparms.is_esp32 = 0;
+
   if(strstr(str, "-S"))  // DS1000Z-S, MSO1000Z-S, DS2000A-S: built-in 2 channel generator
   {
     devparms.awg_channel_cnt = 2;
@@ -1146,6 +1148,14 @@ void UI_Mainwindow::get_device_model(const char *str)
     devparms.modelserie = 1;
 
     devparms.math_fft = 0;
+
+    devparms.is_esp32 = 1;
+
+    devparms.math_fft_unit = 1;  // dB
+
+    devparms.fft_vscale = 10.0;
+
+    devparms.fft_voffset = 20.0;
   }
 
   
@@ -1748,7 +1758,7 @@ void UI_Mainwindow::zoom_in()
     return;
   }
 
-  if(devparms.activechannel < 0)
+  if((devparms.activechannel < 0) && !devparms.is_esp32)
   {
     return;
   }
@@ -1797,7 +1807,7 @@ void UI_Mainwindow::zoom_in()
     return;
   }
 
-  if(devparms.activechannel < 0)
+  if((devparms.activechannel < 0) && !devparms.is_esp32)
   {
     return;
   }
@@ -1919,7 +1929,7 @@ void UI_Mainwindow::zoom_out()
     return;
   }
 
-  if(devparms.activechannel < 0)
+  if((devparms.activechannel < 0) && !devparms.is_esp32)
   {
     return;
   }
@@ -2710,6 +2720,8 @@ void UI_Mainwindow::set_to_factory()
 
   scrn_thread->wait();
 
+  scrn_thread->invalidate_timing();
+
   tmc_write("*RST");
 
   devparms.timebasescale = 1e-6;
@@ -2842,8 +2854,8 @@ void UI_Mainwindow::screenUpdate()
 
   if(devparms.la_display && (devparms.labufsz > 0) && srd_decoder->enabled())
   {
-    // 100 points per division
-    srd_decoder->decode(devparms.labuf, devparms.labufsz, 100.0 / devparms.timebasescale);
+    srd_decoder->decode(devparms.labuf, devparms.labufsz,
+                        1.0 / sample_interval(&devparms));
   }
 
   if(devparms.thread_error_stat)

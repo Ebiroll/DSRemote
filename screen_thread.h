@@ -60,6 +60,7 @@ public:
   int h_busy;
 
   void set_device(struct tmcdev *);
+  void invalidate_timing();
 
   void set_params(struct device_settings *);
   void get_params(struct device_settings *);
@@ -81,6 +82,17 @@ private:
     short *wavebuf[MAX_CHNS];
     int la_display;
     int labufsz;
+    int is_esp32;
+    double la_xorigin;  // time of the first logic sample
+
+    /* esp32_sigrok: timing of the capture */
+    double wave_interval;
+    double tb_scale;        // timebase as it is set in the device
+    double tb_offset;
+    int tb_valid;           // tb_scale and tb_offset are up to date
+    int held;               // stopped, timing of the capture is kept
+    int hold_wait;          // number of polls to wait before the timing can be kept
+    double held_xorigin;
     unsigned short *labuf;
     int error_stat;
     int error_line;
@@ -125,6 +137,7 @@ private:
   void run();
 
   int get_devicestatus();
+  int update_timing(double, int);
 
 };
 

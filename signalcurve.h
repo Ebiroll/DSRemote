@@ -34,6 +34,7 @@
 #include <QtGlobal>
 #include <QWidget>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
@@ -173,15 +174,27 @@ private:
 
   UI_Mainwindow *mainwindow;
 
+  int pan_active,
+      pan_start_x,
+      wheel_delta;
+
+  double pan_start_offset;
+
+  int pan_to(int);
+  void send_timebase_offset();
+
 protected:
   void paintEvent(QPaintEvent *);
   void mousePressEvent(QMouseEvent *);
   void mouseReleaseEvent(QMouseEvent *);
   void mouseMoveEvent(QMouseEvent *);
+  void wheelEvent(QWheelEvent *);
   void resizeEvent(QResizeEvent *);
 
 };
 
+
+double sample_interval(const struct device_settings *devparms);
 
 #endif
 
