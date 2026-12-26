@@ -289,15 +289,16 @@ void SigrokDecoder::clear(const QString &reason)
 
 QString SigrokDecoder::uart_hint(const unsigned int *buf, int n, double samplerate)
 {
-  static const int std_baud[] = { 300, 600, 1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 57600, 115200 };
+  static const int std_baud[] = { 300, 600, 1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 57600, 115200,
+                                   230400, 460800, 921600, 1000000 };
 
   if(!is_enabled || (dec_id != "uart") || (samplerate <= 0))  return QString();
 
   double baud = opt_map.value("baudrate").toDouble();
   if(baud <= 0)  return QString();
 
-  // shortest complete pulse on the decoded lines
-  int shortest = 0;
+  // widths of the complete pulses on the decoded lines
+  QVector<int> widths;
   for(auto it = chan_map.constBegin(); it != chan_map.constEnd(); ++it)
   {
     if((it.value() < 0) || (it.value() > 17))  continue;
@@ -306,15 +307,22 @@ QString SigrokDecoder::uart_hint(const unsigned int *buf, int n, double samplera
     for(int i=1; i<n; i++)
     {
       if(!((buf[i] ^ buf[i - 1]) & m))  continue;
-      if((last_edge >= 0) && (!shortest || ((i - last_edge) < shortest)))  shortest = i - last_edge;
+      if(last_edge >= 0)  widths.append(i - last_edge);
       last_edge = i;
     }
   }
 
-  if(shortest >= 3)  // too coarse to tell otherwise
+  if(!widths.isEmpty())
   {
-    double est = samplerate / shortest;
-    if((est < baud / 1.6) || (est > baud * 1.6))
+    std::sort(widths.begin(), widths.end());
+    // A few short pulses are noise, or a frame that was cut off. Only when many are
+    // shorter than a bit, the baud rate is really higher.
+    int shortest = widths.first();
+    int typical = widths.at(widths.size() / 5);
+    bool too_fast = (typical >= 3) && (samplerate / typical > baud * 1.6);
+    bool too_slow = (shortest >= 3) && (samplerate / shortest < baud / 1.6);
+    double est = samplerate / (too_fast ? typical : shortest);
+    if(too_fast || too_slow)
     {
       for(int b : std_baud)
       {

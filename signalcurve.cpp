@@ -996,7 +996,8 @@ void SignalCurve::draw_la(QPainter *painter, int curve_w, int curve_h)
     unsigned int used = srd->used_bits();
 
     hint = srd->hint();
-    if(hint.isEmpty() && nrows && (used >> 16) && (used & (used - 1)) && (devparms->triggerstatus != 5))
+    if(hint.isEmpty() && nrows && (used >> 16) && (used & (used - 1)) && (devparms->triggerstatus != 5) &&
+       !devparms->has_frames)
     {
       hint = "Press Stop to decode several lines: while running, CH1, CH2 and D0-D15 can be from different captures";
     }
@@ -1219,12 +1220,22 @@ void SignalCurve::drawTopLabels(QPainter *painter)
 
   painter->setPen(Qt::gray);
 
-  /* esp32_sigrok: rate of the capture on the screen, it doesn't change when zooming */
-  convert_to_metric_suffix(str, devparms->is_esp32 ? (1.0 / sample_interval(devparms)) : devparms->samplerate, 0, 512);
+  /* esp32_sigrok: rate of the capture on the screen, it doesn't change when zooming.
+   * When the device can't sample that fast it repeats samples: show the real rate. */
+  double smpl_rate = devparms->is_esp32 ? (1.0 / sample_interval(devparms)) : devparms->samplerate;
+  int smpl_slow = devparms->is_esp32 && (devparms->real_samplerate > 0) && (devparms->real_samplerate < (smpl_rate * 0.9));
+  if(smpl_slow)
+  {
+    smpl_rate = devparms->real_samplerate;
+    painter->setPen(QColor(255, 200, 0));
+  }
+  convert_to_metric_suffix(str, smpl_rate, smpl_slow ? 1 : 0, 512);
 
   strlcat(str, "Sa/s", 512);
 
   painter->drawText(200, -1, 85, 20, Qt::AlignCenter, str);
+
+  painter->setPen(Qt::gray);
 
   if(devparms->acquirememdepth)
   {

@@ -194,6 +194,8 @@ struct device_settings
   char ch_pin_name[2][16];      // pins of CH1 and CH2
   char test_pin_name[2][16];    // pins of the test signals: UART, PWM
   int mdep_max;                 // esp32_sigrok: largest memory depth, 0 = unknown
+  int has_frames;               // esp32_sigrok: knows ":WAV:FRAMe?", everything in one reply
+  double real_samplerate;       // samples/s that were really taken, lower than 1 / wave_interval when they were repeated
   int sys_pins_known;           // the device reported these pins
 
   struct {                      // last settings of the signal generator dialog

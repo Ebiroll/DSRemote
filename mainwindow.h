@@ -251,6 +251,8 @@ private slots:
   void open_settings_dialog();
   void toggle_la_display(bool);
   void open_la_dialog();
+  void set_esp32_holdoff();
+  void set_esp32_test_baud();
   void open_awg_dialog();
   void export_annotations();
   void toggle_la_pin_names(bool);

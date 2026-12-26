@@ -38,6 +38,7 @@ void screen_thread::set_device(struct tmcdev *tmdev)
   params.cmd_cue_idx_in = 0;
   params.cmd_cue_idx_out = 0;
   params.connected = 0;
+  params.frame_mask = 0;
 
   invalidate_timing();
 
@@ -115,6 +116,94 @@ int screen_thread::update_timing(double xorigin, int samples)
 }
 
 
+/* esp32_sigrok: get the status, the timing and the samples with one query. All samples
+ * are from the same capture. Nothing is sent again when there is no new capture.
+ * returns 0 on success
+ */
+int screen_thread::read_frame()
+{
+  struct __attribute__((packed)) {
+    char magic[4];
+    unsigned int seq;
+    unsigned char state, sweep, mask, reserved;
+    unsigned int samples;
+    float xorigin, interval, rate, nominal;
+    unsigned int depth;
+    float counter;
+  } hdr;
+
+  char str[128];
+
+  int mask = (params.chandisplay[0] ? 1 : 0) | (params.chandisplay[1] ? 2 : 0) | (params.la_display ? 4 : 0);
+
+  params.frame_chan[0] = params.frame_chan[1] = params.frame_logic = NULL;
+
+  if(mask && (mask == params.frame_mask))
+  {
+    snprintf(str, 128, ":WAV:FRAM? %i,%u", mask, params.frame_seq);
+  }
+  else
+  {
+    snprintf(str, 128, ":WAV:FRAM? %i", mask);
+  }
+
+  if(tmc_write(str) != (int)strlen(str))
+  {
+    params.error_line = __LINE__;
+    return -1;
+  }
+
+  int n = tmc_read();
+
+  if((n < (int)sizeof(hdr)) || memcmp(device->buf, "EFR1", 4))
+  {
+    params.error_line = __LINE__;
+    return -1;
+  }
+
+  memcpy(&hdr, device->buf, sizeof(hdr));
+
+  size_t need = sizeof(hdr);
+  if(hdr.mask & 1)  need += hdr.samples;
+  if(hdr.mask & 2)  need += hdr.samples;
+  if(hdr.mask & 4)  need += hdr.samples * 2;
+
+  if((hdr.samples > (WAVFRM_MAX_BUFSZ / 2)) || ((size_t)n < need))
+  {
+    params.error_line = __LINE__;
+    return -1;
+  }
+
+  params.triggerstatus = hdr.state;
+  params.triggersweep = hdr.sweep;
+  params.samplerate = hdr.nominal;
+  params.memdepth = hdr.depth;
+  params.counterfreq = hdr.counter;
+  params.debug_str[0] = 0;
+
+  if(!hdr.mask)  return 0;
+
+  const unsigned char *p = (const unsigned char *)device->buf + sizeof(hdr);
+  for(int i=0; i<2; i++)
+  {
+    if(!(hdr.mask & (1 << i)))  continue;
+    params.frame_chan[i] = p;
+    p += hdr.samples;
+  }
+  if(hdr.mask & 4)  params.frame_logic = p;
+
+  params.frame_seq = hdr.seq;
+  params.frame_mask = mask;
+  params.frame_samples = hdr.samples;
+  params.real_samplerate = hdr.rate;
+  params.wave_interval = hdr.interval;
+  for(int i=0; i<MAX_CHNS; i++)  params.xorigin[i] = hdr.xorigin;
+  params.la_xorigin = hdr.xorigin;
+
+  return 0;
+}
+
+
 screen_thread::screen_thread()
 {
   int i;
@@ -133,6 +222,11 @@ screen_thread::screen_thread()
   params.la_display = 0;
   params.la_xorigin = 0;
   params.is_esp32 = 0;
+  params.has_frames = 0;
+  params.frame_seq = 0;
+  params.frame_mask = 0;
+  params.frame_samples = 0;
+  params.real_samplerate = 0;
 
   params.cmd_cue_idx_in = 0;
   params.cmd_cue_idx_out = 0;
@@ -179,6 +273,12 @@ void screen_thread::set_params(struct device_settings *dev_parms)
   params.kiss_fftbuf = deviceparms->kiss_fftbuf;
   params.current_screen_sf = deviceparms->current_screen_sf;
   params.is_esp32 = deviceparms->is_esp32;
+  params.has_frames = deviceparms->is_esp32 && deviceparms->has_frames;
+  if((params.math_fft != deviceparms->math_fft) || (params.math_fft_src != deviceparms->math_fft_src) ||
+     (params.math_fft_unit != deviceparms->math_fft_unit))
+  {
+    params.frame_mask = 0;  /* the FFT must be calculated again, also when stopped */
+  }
   params.debug_str[0] = 0;
   params.func_wrec_enable = deviceparms->func_wrec_enable;
   params.func_wrec_operate = deviceparms->func_wrec_operate;
@@ -203,6 +303,7 @@ void screen_thread::get_params(struct device_settings *dev_parms)
   dev_parms->labufsz = params.la_display ? params.labufsz : 0;
   dev_parms->la_xorigin = params.la_xorigin;
   dev_parms->wave_interval = params.wave_interval;
+  dev_parms->real_samplerate = params.has_frames ? params.real_samplerate : 0;
   if(dev_parms->labufsz > 0)
   {
     memcpy(dev_parms->labuf, params.labuf, params.labufsz * sizeof(unsigned short));
@@ -801,6 +902,8 @@ void screen_thread::run()
 
   if(cmd_sent)
   {
+    params.frame_mask = 0;
+
     h_busy = 0;
 
     params.result = TMC_THRD_RESULT_CMD;
@@ -808,7 +911,14 @@ void screen_thread::run()
     return;
   }
 
-  params.error_stat = get_devicestatus();
+  if(params.has_frames)
+  {
+    params.error_stat = read_frame();
+  }
+  else
+  {
+    params.error_stat = get_devicestatus();
+  }
 
   if(params.error_stat)
   {
@@ -844,6 +954,15 @@ void screen_thread::run()
   }
 
   params.result = TMC_THRD_RESULT_SCRN;
+
+  if(params.has_frames && !params.frame_chan[0] && !params.frame_chan[1] && !params.frame_logic)
+  {
+    params.wavebufsz = params.frame_samples;  /* same capture as before */
+
+    h_busy = 0;
+
+    return;
+  }
 
 //struct waveform_preamble wfp;
 
@@ -897,6 +1016,18 @@ void screen_thread::run()
 //     rec_len = wfp.xincrement[i] * wfp.points;
 
 ///////////////////////////////////////////////////////////
+
+      if(params.has_frames)
+      {
+        n = ((i < 2) && params.frame_chan[i]) ? params.frame_samples : 0;
+
+        for(j=0; j<n; j++)
+        {
+          params.wavebuf[i][j] = (int)params.frame_chan[i][j] - 127;
+        }
+
+        goto GOT_SAMPLES;
+      }
 
       snprintf(str, 512, ":WAV:SOUR CHAN%i", i + 1);
 
@@ -970,6 +1101,8 @@ void screen_thread::run()
         params.wavebuf[i][j] = (int)(((unsigned char *)device->buf)[j]) - 127;
       }
 
+GOT_SAMPLES:
+
       if((n >= (params.fftbufsz * 2)) && (params.math_fft == 1) && (i == params.math_fft_src))
       {
         if(params.modelserie == 6)
@@ -1027,7 +1160,19 @@ void screen_thread::run()
       }
     }
 
-    if(params.la_display)  // non-standard: all 16 logic channels as 16-bit words
+    if(params.has_frames)
+    {
+      if(params.frame_logic)
+      {
+        for(j=0; j<params.frame_samples; j++)
+        {
+          params.labuf[j] = params.frame_logic[j * 2] | (params.frame_logic[j * 2 + 1] << 8);
+        }
+
+        params.labufsz = params.frame_samples;
+      }
+    }
+    else if(params.la_display)  // non-standard: all 16 logic channels as 16-bit words
     {
       int n_analog = n;
 
@@ -1078,7 +1223,7 @@ void screen_thread::run()
       n = n_analog;
     }
 
-    if(params.is_esp32)
+    if(params.is_esp32 && !params.has_frames)
     {
       int la_smpls = params.la_display ? params.labufsz : 0;
 
@@ -1097,7 +1242,7 @@ void screen_thread::run()
       }
     }
 
-    params.wavebufsz = n;
+    params.wavebufsz = params.has_frames ? params.frame_samples : n;
   }
   else  // triggerstatus is "wait"
   {

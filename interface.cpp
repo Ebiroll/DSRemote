@@ -2542,7 +2542,8 @@ void UI_Mainwindow::math_menu()
 
   QList<QAction *> actionList;
 
-  if((devparms.activechannel < 0) || (devparms.activechannel > MAX_CHNS))
+  // The ESP32 can decode its logic inputs with all analog channels off
+  if(((devparms.activechannel < 0) && !devparms.is_esp32) || (devparms.activechannel > MAX_CHNS))
   {
     return;
   }
@@ -2765,6 +2766,12 @@ void UI_Mainwindow::math_menu()
   {
     actionList[5]->setCheckable(true);
     actionList[5]->setChecked(true);
+  }
+
+  if(devparms.activechannel < 0)
+  {
+    submenufft.setTitle("FFT (turn on CH1 or CH2 first)");
+    submenufft.setEnabled(false);
   }
 
   menu.addMenu(&submenufft);

@@ -15,6 +15,7 @@
 #include "mainwindow.h"
 #include "la_dialog.h"
 #include "awg_dialog.h"
+#include <QInputDialog>
 
 
 void UI_Mainwindow::toggle_la_display(bool on)
@@ -51,6 +52,63 @@ void UI_Mainwindow::open_la_dialog()
   if(dialog.exec() == QDialog::Accepted)  run_decoder();  // also when stopped
 
   waveForm->update();
+}
+
+
+/* the holdoff knob has too small steps for the milliseconds that are needed here */
+void UI_Mainwindow::set_esp32_holdoff()
+{
+  bool ok;
+  char str[128];
+
+  if(!devparms.connected)
+  {
+    QMessageBox::information(this, "Trigger holdoff", "Connect to a device first.");
+    return;
+  }
+
+  double ms = QInputDialog::getDouble(this, "Trigger holdoff",
+                                      "Ignore edges for this long after a trigger (ms).\n"
+                                      "To always start at the first byte of a message, use a bit more\n"
+                                      "than its length, e.g. 40 for the UART test signal.",
+                                      devparms.triggerholdoff * 1e3 < 0.001 ? 0 : devparms.triggerholdoff * 1e3,
+                                      0, 10000, 3, &ok);
+  if(!ok)  return;
+
+  devparms.triggerholdoff = (ms > 1e-4) ? (ms / 1e3) : 1e-7;
+
+  snprintf(str, 128, ":TRIG:HOLD %e", devparms.triggerholdoff);
+
+  set_cue_cmd(str);
+
+  statusLabel->setText(QString("Trigger holdoff: %1 ms").arg(ms));
+}
+
+
+/* the text "sump UUU" on the UART test output */
+void UI_Mainwindow::set_esp32_test_baud()
+{
+  bool ok;
+
+  if(!devparms.connected)
+  {
+    QMessageBox::information(this, "Test signal speed", "Connect to a device first.");
+    return;
+  }
+
+  QStringList rates;
+  rates << "2400" << "9600" << "19200" << "115200" << "460800" << "1000000";
+
+  QString baud = QInputDialog::getItem(this, "Test signal speed",
+                                       "Baud rate of the UART test signal.\n"
+                                       "CH1 and CH2 can only follow 2400 baud. Set the\n"
+                                       "protocol decoder to the same baud rate.",
+                                       rates, 3, false, &ok);
+  if(!ok)  return;
+
+  set_cue_cmd(QString(":TEST:BAUD %1").arg(baud).toLatin1().data());
+
+  statusLabel->setText(QString("UART test signal: %1 baud").arg(baud));
 }
 
 

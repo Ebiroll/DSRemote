@@ -61,6 +61,7 @@ public:
 
   void set_device(struct tmcdev *);
   void invalidate_timing();
+  int read_frame();
 
   void set_params(struct device_settings *);
   void get_params(struct device_settings *);
@@ -83,6 +84,15 @@ private:
     int la_display;
     int labufsz;
     int is_esp32;
+
+    /* esp32_sigrok: ":WAV:FRAMe?" */
+    int has_frames;
+    unsigned int frame_seq;      // capture we have
+    int frame_mask;              // and what we have of it, 0 = nothing
+    int frame_samples;
+    double real_samplerate;
+    const unsigned char *frame_chan[2];   // new samples, NULL when not in the reply
+    const unsigned char *frame_logic;
     double la_xorigin;  // time of the first logic sample
 
     /* esp32_sigrok: timing of the capture */

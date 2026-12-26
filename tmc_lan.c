@@ -283,7 +283,7 @@ int tmclan_write(struct tmcdev *tmc_device __attribute__ ((unused)), const char 
     return -1;
   }
 
-  if(cmd[len - 1] == '?')
+  if((cmd[len - 1] == '?') || !strncmp(cmd, ":WAV:FRAM? ", 11))
   {
     qry = 1;
   }
@@ -295,6 +295,7 @@ int tmclan_write(struct tmcdev *tmc_device __attribute__ ((unused)), const char 
   if(!(!strncmp(buf, ":TRIG:STAT?", 11) ||  /* don't print these commands to the console */
       !strncmp(buf, ":TRIG:SWE?", 10) ||    /* because they are used repeatedly */
       !strncmp(buf, ":WAV:DATA?", 10) ||
+      !strncmp(buf, ":WAV:FRAM?", 10) ||
       !strncmp(buf, ":WAV:MODE NORM", 14) ||
       !strncmp(buf, ":WAV:FORM BYTE", 14) ||
       !strncmp(buf, ":WAV:SOUR CHAN", 14) ||

@@ -89,10 +89,14 @@ void read_settings_thread::parse_pins(const char *reply)
 
   devparms->mdep_max = 0;
 
+  devparms->has_frames = 0;
+
   if(sys != NULL)
   {
     const char *mdep = strstr(sys, "MDEP=");
     if(mdep != NULL)  devparms->mdep_max = atoi(mdep + 5);
+
+    devparms->has_frames = (strstr(sys, "FRAME=1") != NULL);
 
     for(const char *p=sys; p!=NULL; p=strpbrk(p, ",;"))
     {

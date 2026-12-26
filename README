@@ -89,7 +89,7 @@ https://github.com/Ebiroll/esp32_sigrok (pictures and pin tables are in its READ
 Connect to it over LAN. It adds:
 
 * ESP32 menu: logic inputs D0-D15 with their pin names, protocol decoder, export of the
-  decoded data as text, signal generator.
+  decoded data as text, trigger holdoff, signal generator.
 * Protocol decoding on the PC with sigrok's decoders (UART, I2C, SPI, CAN, ...) of
   D0-D15, CH1 and CH2. With an ESP32, Math -> Decode opens the same window.
 * Drag with the middle mouse button to pan, scroll wheel over the waveform to change

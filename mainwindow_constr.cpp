@@ -183,6 +183,8 @@ UI_Mainwindow::UI_Mainwindow()
   devparms.la_display = 0;
   memset(devparms.la_pin_name, 0, sizeof(devparms.la_pin_name));
   devparms.sys_pins_known = 0;
+  devparms.has_frames = 0;
+  devparms.real_samplerate = 0;
   devparms.mdep_max = 0;
   memset(devparms.awg, 0, sizeof(devparms.awg));
   devparms.awg_keep_test = 0;
@@ -243,6 +245,8 @@ UI_Mainwindow::UI_Mainwindow()
   connect(la_pin_names_act, SIGNAL(toggled(bool)), this, SLOT(toggle_la_pin_names(bool)));
   esp32menu->addAction("Logic channels && protocol decoder...", this, SLOT(open_la_dialog()));
   esp32menu->addAction("Export decoder annotations...", this, SLOT(export_annotations()));
+  esp32menu->addAction("Trigger holdoff...", this, SLOT(set_esp32_holdoff()));
+  esp32menu->addAction("Test signal speed...", this, SLOT(set_esp32_test_baud()));
   awg_act = esp32menu->addAction("Signal generator...", this, SLOT(open_awg_dialog()));
   menubar->addMenu(esp32menu);
 
